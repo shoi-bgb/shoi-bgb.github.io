@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>BGB会計</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]:not([hidden=until-found i]){display:none!important}
+/* Layout: the band's monthly money sheet. Balance band, month timeline (start → each live / expense → running 残り), 後精算, 個人収益, 報告文. Floating "記録する" opens a bottom sheet. */
+:root{
+  --bg:#f6f3f7; --surface:#ffffff; --sunk:#ece6ef; --line:#ddd3e2;
+  --ink:#22172a; --muted:#6d5f77; --berry:#6b1f4e; --berry-ink:#ffffff; --berry-soft:#f1e0ea;
+  --in:#1e7a52; --in-soft:#e1f2ea; --out:#b2382b; --out-soft:#f8e4e1; --warn:#9a6a00; --warn-soft:#fbf0d6;
+  --f-display:"Dela Gothic One","Hiragino Kaku Gothic StdN","Yu Gothic",sans-serif;
+  --f-body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --f-num:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17111b; --surface:#211927; --sunk:#2b2132; --line:#3a2e42;
+  --ink:#f1eaf4; --muted:#ab9db4; --berry:#d679ad; --berry-ink:#1a0f17; --berry-soft:#3a2133;
+  --in:#5fcf98; --in-soft:#173328; --out:#f08a7c; --out-soft:#3c1f1c; --warn:#e8bb55; --warn-soft:#3a2f14;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17111b; --surface:#211927; --sunk:#2b2132; --line:#3a2e42;
+  --ink:#f1eaf4; --muted:#ab9db4; --berry:#d679ad; --berry-ink:#1a0f17; --berry-soft:#3a2133;
+  --in:#5fcf98; --in-soft:#173328; --out:#f08a7c; --out-soft:#3c1f1c; --warn:#e8bb55; --warn-soft:#3a2f14;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:calc(env(safe-area-inset-top,0px) + 20px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 120px)}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:30px}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+h1,h2,h3{margin:0;text-wrap:balance}
+h2{font-family:var(--f-display);font-weight:400;font-size:18px;letter-spacing:.02em}
+h3{font-size:14px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--berry);outline-offset:2px}
+.hint{font-size:12px;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+
+/* header + balance */
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.brand h1{font-family:var(--f-display);font-weight:400;font-size:28px;line-height:1.1}
+.brand h1 b{color:var(--berry);font-weight:400}
+.status{font-size:12px;color:var(--muted)}
+.balance{background:var(--berry);color:var(--berry-ink);border-radius:var(--r);padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.balance .label{font-size:12px;opacity:.85;letter-spacing:.08em}
+.balance .big{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-size:clamp(30px,9vw,42px);font-weight:700;line-height:1.1}
+.bsub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid color-mix(in srgb,var(--berry-ink) 25%,transparent);padding-top:10px}
+.bsub div{display:flex;flex-direction:column;min-width:0}
+.bsub span{font-size:11px;opacity:.85}
+.bsub b{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-size:clamp(13px,3.8vw,16px);overflow-wrap:anywhere}
+
+/* month */
+.monthnav{display:flex;align-items:center;gap:4px}
+.monthnav button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface)}
+.monthnav select{height:36px;border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:0 12px}
+.timeline{display:flex;flex-direction:column;gap:0;position:relative}
+.start{background:var(--sunk);border-radius:var(--r);padding:12px 14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.start .pair{display:flex;gap:16px;flex-wrap:wrap}
+.start .pair span{font-size:12px;color:var(--muted)}
+.start .pair b{font-family:var(--f-num);font-variant-numeric:tabular-nums;margin-left:6px;color:var(--ink)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%;margin-top:10px}
+button.card:hover{border-color:var(--berry)}
+.card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card .when{font-family:var(--f-num);font-weight:700}
+.tag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--berry-soft);color:var(--berry)}
+.tag.out{background:var(--out-soft);color:var(--out)} .tag.in{background:var(--in-soft);color:var(--in)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-family:var(--f-num);font-variant-numeric:tabular-nums;text-align:right}
+.kv .total{font-weight:700;color:var(--ink);font-size:15px;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
+.pos{color:var(--in)} .neg{color:var(--out)}
+.rest{display:flex;justify-content:space-between;align-items:baseline;padding:8px 14px;font-size:13px;color:var(--muted)}
+.rest b{font-family:var(--f-num);font-variant-numeric:tabular-nums;color:var(--ink);font-size:15px}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:20px;text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+
+/* lists */
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li.mh{background:var(--sunk)}
+button.li{width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left}
+button.li:hover{background:var(--sunk)}
+#pending{display:flex;flex-direction:column;gap:10px}
+.li .main{min-width:0;display:flex;flex-direction:column}
+.li .t{font-weight:700;font-size:14px}
+.li .m{font-size:12px;color:var(--muted)}
+.li .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.amt{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:700}
+.linkish{border:0;background:none;padding:0;text-align:left;cursor:pointer}
+
+.btn{border:0;border-radius:999px;padding:9px 16px;font-weight:700;background:var(--berry);color:var(--berry-ink);white-space:nowrap}
+.btn.sm{padding:6px 12px;font-size:13px}
+.btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--out-soft);color:var(--out)}
+.btn.armed{background:var(--out);color:var(--surface)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.dayhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px;padding:0 2px}
+.dayhead strong{font-family:var(--f-num);font-size:15px}
+.dayhead + .card{margin-top:6px}
+.rtools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rtools select{height:34px;border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:0 10px}
+.report{width:100%;min-height:260px;font-family:var(--f-num);font-size:12.5px;line-height:1.7;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;resize:vertical}
+
+details.settings{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
+details.settings summary{padding:14px 0;font-weight:700;cursor:pointer}
+details.settings .body{display:flex;flex-direction:column;gap:18px;padding-bottom:16px}
+.members{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mrow{display:grid;grid-template-columns:1.8em minmax(0,1fr) auto auto auto;gap:6px;align-items:center;padding:6px 8px;border-top:1px solid var(--line);background:var(--bg)}
+.mrow:first-child{border-top:0}
+.mrow .mi{font-family:var(--f-num);color:var(--muted);text-align:center;font-size:13px}
+.mrow .mn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .x{height:34px;width:34px;padding:0;font-size:13px}
+.mrow .x:disabled{opacity:.3;cursor:default}
+.inline{display:flex;gap:6px;flex-wrap:wrap;align-items:end}
+.inline > *{flex:1 1 120px;min-width:0}
+.inline > .btn{flex:0 0 auto}
+.pedit{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pedit .ptop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.pedit .prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.3fr);gap:6px}
+.pedit .field > label{font-size:11px;font-weight:500}
+.pedit input,.pedit select{background:var(--surface)!important}
+
+input[type=text],input[type=number],input[type=date],input[type=password],select.f,textarea.f{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 11px;min-width:0}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field > label,.lbl{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+
+/* FAB + sheet */
+.fab{position:fixed;right:max(16px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);z-index:20;border:0;border-radius:999px;padding:14px 22px;background:var(--berry);color:var(--berry-ink);font-weight:700;font-size:16px;box-shadow:0 8px 24px rgba(40,10,30,.28)}
+.scrim{position:fixed;inset:0;background:rgba(20,8,18,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:600px;max-height:94%;overflow:auto;border-radius:18px 18px 0 0;padding:20px max(18px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 20px) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
+.sheet h2{font-size:19px}
+.choices{display:flex;flex-direction:column;gap:8px}
+.choice{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:14px}
+.choice b{font-size:16px} .choice span{font-size:13px;color:var(--muted)}
+.choice:hover{border-color:var(--berry)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prodblock{border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:8px}
+.prodblock .ph{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prodblock .ph span{font-size:12px;color:var(--muted)}
+.qtys{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.qty{display:flex;flex-direction:column;gap:2px}
+.qty label{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qty input{text-align:right;font-family:var(--f-num)}
+.lines{display:flex;flex-direction:column;gap:6px}
+.lrow{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:6px}
+.lrow input.a{text-align:right;font-family:var(--f-num)}
+.x{border:1px solid var(--line);background:var(--surface);border-radius:10px;width:38px;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px dashed var(--line);background:none;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted)}
+.chip:hover{border-color:var(--berry);color:var(--berry)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sunk);border-radius:12px;padding:4px;gap:4px}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg button{border:0;background:none;border-radius:9px;padding:8px 4px;font-weight:700;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.preview{background:var(--sunk);border-radius:var(--r);padding:12px 14px}
+.check{display:flex;gap:8px;align-items:center;font-size:14px}
+.check input{width:20px;height:20px;accent-color:var(--berry)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));background:var(--surface);padding-block:10px;margin-bottom:-10px}
+.actions .right{display:flex;gap:8px;margin-left:auto}
+.err{color:var(--out);font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 86px);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:13px;z-index:40;max-width:90%}
+.pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.ok{background:var(--sunk);color:var(--muted)}
+.psum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--warn-soft);color:var(--warn);border-radius:var(--r);padding:10px 14px;font-size:13px;font-weight:700}
+.psum.none{background:var(--sunk);color:var(--muted)}
+.clist{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.crow{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;width:100%;font-size:14px;cursor:pointer;list-style:none}
+.crow::-webkit-details-marker{display:none}
+.clist > :first-child,.clist > details:first-child > .crow{border-top:0}
+.crow:hover{background:var(--sunk)}
+.cd{font-family:var(--f-num);font-weight:700}
+.cw{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw small{color:var(--muted);font-size:12px;margin-left:4px}
+.ca{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:700}
+.cgrp[open] > .crow .cw small::after{content:" ▴"}
+.cgrp:not([open]) > .crow .cw small::after{content:" ▾"}
+.crow.sub{grid-template-columns:minmax(0,1fr) auto;padding-left:calc(28px + 3.4em);background:var(--bg);font-size:13px}
+details.paid > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:2px 2px 8px;width:fit-content}
+.psum .amt{color:inherit}
+.picks{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-top:1px solid var(--line);cursor:pointer}
+.pick:first-child{border-top:0}
+.pick input{width:20px;height:20px;accent-color:var(--berry)}
+.pick .d{font-weight:700}
+.pick .m{font-size:12px;color:var(--muted)}
+.readonly-note{background:var(--warn-soft);color:var(--warn);border-radius:var(--r);padding:10px 14px;font-size:13px}
+
+/* 合言葉 */
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.gate form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px}
+.gate h1{font-family:var(--f-display);font-weight:400;font-size:26px;line-height:1.1}
+.gate h1 b{color:var(--berry);font-weight:400}
+@media (prefers-reduced-motion:no-preference){
+  .sheet{animation:up .22s ease-out}
+  @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+}
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate" hidden>
+  <form id="gateForm">
+    <span class="eyebrow">black grow berry</span>
+    <h1><b>BGB</b>会計</h1>
+    <div class="field"><label for="gatePass">合言葉</label><input type="password" id="gatePass" autocomplete="current-password" required></div>
+    <div class="err" id="gateErr" hidden></div>
+    <button class="btn" type="submit" id="gateBtn">ひらく</button>
+    <span class="hint">合言葉はこの端末に保存されます。次からは入力しなくて大丈夫です。</span>
+  </form>
+</div>
+
+<div class="wrap">
+  <header class="head">
+    <div class="brand">
+      <span class="eyebrow">black grow berry</span>
+      <h1><b>BGB</b>会計</h1>
+    </div>
+    <span class="status" id="status">接続中…</span>
+  </header>
+
+  <div id="ro" class="readonly-note" hidden>保存先とつながっていないため、いまは見るだけです。通信状態を確認して、ページを開き直してください。</div>
+
+  <div class="balance" aria-label="いまのバンド費">
+    <div>
+      <div class="label">金庫内（いま）</div>
+      <div class="big" id="kinko">¥0</div>
+    </div>
+    <div class="bsub">
+      <div><span>別分け</span><b id="betsu">¥0</b></div>
+      <div><span>個人収益 未精算</span><b id="owedTotal">¥0</b></div>
+      <div><span>個人収益を除いた額</span><b id="netBand">¥0</b></div>
+    </div>
+  </div>
+
+  <section aria-labelledby="h-month">
+    <div class="sec-head">
+      <h2 id="h-month">10月バンド費</h2>
+      <div class="monthnav">
+        <button id="prevM" aria-label="前の月">‹</button>
+        <select id="month" aria-label="月を選ぶ"></select>
+        <button id="nextM" aria-label="次の月">›</button>
+      </div>
+    </div>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section aria-labelledby="h-owed">
+    <div class="sec-head"><h2 id="h-owed">個人収益</h2><span class="hint">月末に1ヶ月分を精算（通販の後精算は含みません）</span></div>
+    <div id="owed"></div>
+  </section>
+
+  <section aria-labelledby="h-pending">
+    <div class="sec-head">
+      <h2 id="h-pending">後精算（通販）</h2>
+      <button class="btn sm" id="copyPending">コピー</button>
+    </div>
+    <span class="hint">バンド費とは別の記録です。金庫に入れたときは「＋ 記録する → 通販（後精算） → 入金を記録」から。</span>
+    <div id="pending"></div>
+  </section>
+
+  <section aria-labelledby="h-report">
+    <div class="sec-head">
+      <h2 id="h-report">報告文</h2>
+      <div class="rtools">
+        <select id="repDay" aria-label="報告する日"></select>
+        <button class="btn sm" id="copyReport">コピー</button>
+      </div>
+    </div>
+    <textarea class="report" id="report" readonly aria-label="報告文"></textarea>
+    <span class="hint">日ごとに、その日の始まりの残高から作成します。月の分をまとめたいときは「月まとめ」を選んでください。</span>
+  </section>
+
+  <details class="settings" id="settings">
+    <summary>設定（メンバー・商品・スタート残高）</summary>
+    <div class="body">
+      <div class="field">
+        <span class="lbl">メンバー</span>
+        <div class="members" id="members"></div>
+        <form class="inline" id="memberForm">
+          <input type="text" id="memberName" placeholder="名前を追加" maxlength="20" aria-label="メンバー名">
+          <button class="btn ghost" type="submit">追加</button>
+        </form>
+      </div>
+      <div class="field">
+        <span class="lbl">商品（名前・単価・1個あたりのメンバー分配額）</span>
+        <div class="lines" id="prodList"></div>
+        <div class="inline">
+          <button class="btn ghost" type="button" id="addProd">商品を追加</button>
+          <button class="btn" type="button" id="saveProd">商品を保存</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lbl">スタート残高（この日から集計します）</span>
+        <div class="inline">
+          <div class="field"><label for="opDate">日付</label><input type="date" id="opDate"></div>
+          <div class="field"><label for="opKinko">金庫内</label><input type="number" id="opKinko" inputmode="numeric"></div>
+          <div class="field"><label for="opBetsu">別分け</label><input type="number" id="opBetsu" inputmode="numeric"></div>
+          <button class="btn" type="button" id="saveOpening">保存</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lbl">この端末</span>
+        <div class="inline"><button class="btn ghost" type="button" id="relogin">合言葉を入れ直す</button></div>
+      </div>
+    </div>
+  </details>
+</div>
+
+<button class="fab" id="fab">＋ 記録する</button>
+
+<div class="scrim" id="scrim" hidden>
+  <form class="sheet" id="sheet" role="dialog" aria-modal="true" novalidate></form>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ---------- 保存先（Googleスプレッドシート）とのやり取り ---------- */
+const API_URL="__API_URL__";
+const POLL_MS=20000;
+const ls={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+function sheetApi(pass){
+  return async function(op,payload){
+    let res;
+    try{
+      const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({pass,op,...(payload||{})})});
+      res=await r.json();
+    }catch(e){throw Object.assign(new Error("network"),{code:"network"});}
+    if(!res||!res.ok)throw Object.assign(new Error(res&&res.code||"server"),{code:res&&res.code||"server"});
+    return res;
+  };
+}
+function makeDb(api,onSync){
+  const COLS=["settings","events","tx","orders","payouts"];
+  const state={};COLS.forEach(c=>state[c]={});
+  const subs=[];let loaded=false;
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const snapDoc=(c,id)=>{const d=state[c][id];return {exists:!!d,id,data:()=>d?clone(d):undefined};};
+  const snapCol=c=>({docs:Object.keys(state[c]).map(id=>({id,data:()=>clone(state[c][id])}))});
+  const fire=s=>{try{s.cb(s.id?snapDoc(s.col,s.id):snapCol(s.col));}catch(e){console.error(e);}};
+  const emit=c=>subs.filter(s=>s.col===c).forEach(fire);
+  let last={};
+  async function refresh(){
+    const res=await api("all");
+    for(const c of COLS){
+      const next={};for(const d of (res.data[c]||[]))next[d.id]=d.data;
+      const j=JSON.stringify(next);
+      if(!loaded||last[c]!==j){last[c]=j;state[c]=next;emit(c);}
+    }
+    loaded=true;onSync&&onSync();
+  }
+  const split=p=>{const a=p.split("/");return {col:a[0],id:a[1]};};
+  async function write(col,id,data){
+    state[col][id]=clone(data);emit(col);
+    try{await api("set",{col,id,data});last[col]=null;}
+    catch(e){refresh().catch(()=>{});throw e;}
+  }
+  async function remove(col,id){
+    delete state[col][id];emit(col);
+    try{await api("delete",{col,id});last[col]=null;}
+    catch(e){refresh().catch(()=>{});throw e;}
+  }
+  const newId=()=>{const a="abcdefghijklmnopqrstuvwxyz0123456789";let s="";const r=crypto.getRandomValues(new Uint8Array(20));for(const b of r)s+=a[b%36];return s;};
+  const docRef=(col,id)=>({
+    set:data=>write(col,id,data),
+    delete:()=>remove(col,id),
+    onSnapshot(cb){const s={col,id,cb};subs.push(s);if(loaded)fire(s);return ()=>subs.splice(subs.indexOf(s),1);}
+  });
+  return {
+    refresh,
+    doc(path){const p=split(path);return docRef(p.col,p.id);},
+    collection(col){return {
+      doc:id=>docRef(col,id),
+      add:async data=>{const id=newId();await write(col,id,data);return {id};},
+      onSnapshot(cb){const s={col,id:null,cb};subs.push(s);if(loaded)fire(s);return ()=>subs.splice(subs.indexOf(s),1);}
+    };}
+  };
+}
+
+(function(){
+const DEFAULT_PRODUCTS=[
+  {id:"p_photo",name:"撮影券(購入分)",price:3000,cut:900,by:"member",labels:[]},
+  {id:"p_yoyaku",name:"予約チェキ",price:1000,cut:300,by:"member",labels:[]},
+  {id:"p_toujitsu",name:"当日チェキ",price:1000,cut:0,by:"none",labels:[]},
+  {id:"p_akiki",name:"アクキー",price:1500,cut:0,by:"member",labels:[]}
+];
+const BY_OPTS=[["member","メンバー別"],["labels","サイズ・種類別"],["none","内訳なし"]];
+const byOf=x=>x&&["member","labels","none"].includes(x.by)?x.by:"member";
+const EXP_PRESETS=["チェキフィルム代","レンタルスペース代","メイク代","機材費","交通費","ノルマ"];
+const TX_PRESETS=["電池代","梱包材","送料","チェキフィルム代","スタジオ代"];
+
+let db=null, canWrite=true, uid=null;
+const S={members:[],products:DEFAULT_PRODUCTS.slice(),opening:{date:"",kinko:0,betsu:0}};
+let events=[],txs=[],orders=[],payouts=[];
+let month=ym(new Date());
+let loaded=false, pendingText="", repSel="", curL=null, curOrders=[];
+
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString("ja-JP");
+const yen=n=>(n<0?"−":"")+"¥"+fmt(Math.abs(n));
+const sgn=n=>(n>=0?"+":"−")+fmt(Math.abs(n));
+function ym(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+function today(){const d=new Date();return ym(d)+"-"+String(d.getDate()).padStart(2,"0");}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const md=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}`;
+const mmdd=d=>`${d.slice(5,7)}/${d.slice(8,10)}`;
+const mdj=d=>`${+d.slice(5,7)}月${String(d.slice(8,10))}日`;
+const sum=a=>(a||[]).reduce((s,x)=>s+(Number(x.amount)||0),0);
+const cutOf=x=>x&&x.cut!=null&&x.cut!==""?Math.max(0,Math.round(Number(x.cut)||0)):Math.round((Number(x?.price)||0)*(Number(x?.rate)||0)/100);
+const share=x=>(Number(x.qty)||0)*(x.cut||0);
+function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,2400);}
+
+/* ---------- calculations ---------- */
+function evCalc(e){
+  let goods=0,shareT=0,rated=0;
+  for(const s of e.sales){const g=s.qty*s.price;goods+=g;if(s.cut>0){rated+=g;shareT+=share(s);}}
+  const exp=sum(e.expenses), att=Number(e.attendance?.amount)||0;
+  return {goods,share:shareT,rated,afterShare:rated-shareT,exp,att,total:goods+att-exp};
+}
+function txDelta(t){const s=sum(t.lines);
+  if(t.kind==="in")return[s,0]; if(t.kind==="toBetsu")return[-s,s]; if(t.kind==="fromBetsu")return[s,-s]; return[-s,0];}
+function ledger(){
+  const start=S.opening.date||"0000-00-00", items=[];
+  for(const e of events) if(e.date>=start) items.push({type:"event",date:e.date,at:e.createdAt,ref:e,dk:evCalc(e).total,db:0});
+  for(const t of txs) if(t.date>=start){const[a,b]=txDelta(t);items.push({type:"tx",date:t.date,at:t.createdAt,ref:t,dk:a,db:b});}
+  for(const p of payouts) if(p.date>=start) items.push({type:"payout",date:p.date,at:p.createdAt,ref:p,dk:-p.amount,db:0});
+  items.sort((a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0));
+  let k=Number(S.opening.kinko)||0,b=Number(S.opening.betsu)||0;
+  for(const it of items){k+=it.dk;b+=it.db;it.k=k;it.b=b;}
+  return {items,k,b};
+}
+function owedMap(){
+  const start=S.opening.date||"0000-00-00", o={};
+  const add=(m,v,t)=>{t[m]=(t[m]||0)+v;};
+  for(const e of events) if(e.date>=start) for(const s of e.sales) if(s.cut>0&&s.qty>0&&byOf(s)==="member") add(s.member,share(s),o);
+  for(const p of payouts) if(p.date>=start) add(p.member,-p.amount,o);
+  return {o};
+}
+
+/* ---------- report text ---------- */
+function prodOrder(name){const i=S.products.findIndex(p=>p.name===name);return i<0?99:i;}
+function memOrder(m){const i=S.members.indexOf(m);return i<0?99:i;}
+function groupSales(e){
+  const g=new Map();
+  for(const s of e.sales.filter(s=>s.qty>0).sort((a,b)=>prodOrder(a.name)-prodOrder(b.name)||memOrder(a.member)-memOrder(b.member))){if(!g.has(s.name))g.set(s.name,[]);g.get(s.name).push(s);}
+  return [...g.entries()];
+}
+function evText(e){
+  const c=evCalc(e),L=[`${mmdd(e.date)}収益計算${e.title?" "+e.title:""}`];
+  const groups=groupSales(e), rated=groups.filter(([,a])=>a[0].cut>0), flat=groups.filter(([,a])=>!(a[0].cut>0));
+  for(const[n,a] of rated){L.push(`・${n}`);for(const s of a)L.push(`${byOf(s)==="none"?"":s.member+" "}${s.qty}枚 ${fmt(s.qty*s.price)}円=${fmt(share(s))}円`);L.push("");}
+  if(rated.length){L.push("メンバー分配差し引き合計",`${fmt(c.afterShare)}円`,"");}
+  for(const[n,a] of flat){L.push(`・${n}`);for(const s of a)L.push(byOf(s)==="none"?`${s.qty}点  ${fmt(s.qty*s.price)}円`:`${s.member}×${s.qty}  ${fmt(s.qty*s.price)}円`);L.push("");}
+  L.push(`グッズ収益(メンバー収益を引いていない額)${fmt(c.goods)}円`,"");
+  for(const x of e.expenses) L.push(`・${x.name} −${fmt(x.amount)}円`);
+  L.push(`・動員収益 ${fmt(c.att)}円(動員${Number(e.attendance?.count)||0} 人)`,"");
+  L.push(`合計収益${c.total>=0?"プラス+":"マイナス−"}${fmt(Math.abs(c.total))}円`);
+  return L.join("\n");
+}
+const isMail=t=>Array.isArray(t.orderIds)&&t.orderIds.length>0;
+function depMap(exceptId){const m={};for(const t of txs){if(t.id===exceptId||!isMail(t))continue;for(const id of t.orderIds)if(!m[id]||t.date<m[id])m[id]=t.date;}return m;}
+function pendingAsOf(date){const dep=depMap();return orders.filter(r=>r.date<=date&&!(dep[r.id]&&dep[r.id]<=date)).sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));}
+function pendingBlock(list){return list.length?["後精算","・通販",...list.map(orderLine),""]:[];}
+function mailDates(t){const ds=[...new Set(t.orderIds.map(id=>orders.find(r=>r.id===id)?.date).filter(Boolean))].sort();return ds.map(md).join("・");}
+function mailGross(t){return t.orderIds.reduce((s,id)=>{const r=orders.find(r=>r.id===id);return s+(r?r.qty*r.price:0);},0);}
+function txText(t){
+  const L=[md(t.date)];
+  if(isMail(t)){L.push(`通販入金(${mailDates(t)}分)+${fmt(sum(t.lines))}`);if(t.memo)L.push(`(${t.memo})`);return L.join("\n");}
+  const pre={in:"+",out:"-",toBetsu:"-",fromBetsu:"+"}[t.kind]||"-";
+  if(t.kind==="toBetsu")L.push(`別分けへ移動${pre}${fmt(sum(t.lines))}`);
+  else if(t.kind==="fromBetsu")L.push(`別分けから${pre}${fmt(sum(t.lines))}`);
+  else for(const l of t.lines)L.push(`${l.name}${pre}${fmt(l.amount)}`);
+  if(t.memo)L.push(`(${t.memo})`);
+  return L.join("\n");
+}
+const orderLine=o=>`${mdj(o.date)}${o.member}${o.qty}枚　${o.qty*o.price}=${share(o)}(個人収益)`;
+function itemText(it){
+  if(it.type==="event")return evText(it.ref);
+  if(it.type==="tx")return txText(it.ref);
+  return `${md(it.date)}\n個人収益精算 ${it.ref.member}-${fmt(it.ref.amount)}`;
+}
+const dow=d=>"日月火水木金土"[new Date(d+"T00:00").getDay()];
+function dayStart(L,date){
+  let k=Number(S.opening.kinko)||0,b=Number(S.opening.betsu)||0;
+  for(const it of L.items){if(it.date<date){k=it.k;b=it.b;}}
+  return {k,b};
+}
+function blocksText(items){
+  const R=[];let pay=null;
+  const flush=()=>{if(pay){R.push(`${md(pay.date)}\n個人収益精算\n${pay.lines.join("\n")}`,"","バンド費残り",`${fmt(pay.k)}円`,"");pay=null;}};
+  for(const it of items){
+    if(it.type==="payout"){
+      if(pay&&pay.date!==it.date)flush();
+      if(!pay)pay={date:it.date,lines:[],k:0};
+      pay.lines.push(`${it.ref.member}-${fmt(it.ref.amount)}`);pay.k=it.k;continue;
+    }
+    flush();R.push(itemText(it),"","バンド費残り",`${fmt(it.k)}円`,"");
+  }
+  flush();return R;
+}
+function dayReport(L,date,allOrders){
+  const st=dayStart(L,date), R=["スタート",`別分け:${fmt(st.b)}円`,`金庫内:${fmt(st.k)}円`,""];
+  R.push(...blocksText(L.items.filter(it=>it.date===date)));
+  R.push(...pendingBlock(pendingAsOf(date)));
+  R.push("=は個人収益","個人収益は月末に1ヶ月分を精算");
+  return R.join("\n");
+}
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);toast(okMsg);return true;}
+  catch(e){return false;}
+}
+function monthStart(L){
+  const s=month+"-01";
+  if(S.opening.date && month<S.opening.date.slice(0,7)) return null;
+  let k=Number(S.opening.kinko)||0,b=Number(S.opening.betsu)||0;
+  for(const it of L.items){if(it.date<s){k=it.k;b=it.b;}}
+  return {k,b};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const L=ledger(), {o}=owedMap();
+  const owedT=Object.values(o).reduce((a,b)=>a+b,0);
+  $("kinko").textContent=yen(L.k); $("betsu").textContent=yen(L.b);
+  $("owedTotal").textContent=yen(owedT); $("netBand").textContent=yen(L.k-owedT);
+
+  // month select
+  const ms=new Set([ym(new Date()),month]); for(const it of L.items)ms.add(it.date.slice(0,7)); if(S.opening.date)ms.add(S.opening.date.slice(0,7));
+  $("month").innerHTML=[...ms].sort().reverse().map(m=>`<option value="${m}" ${m===month?"selected":""}>${m.slice(0,4)}年${+m.slice(5)}月</option>`).join("");
+  $("h-month").textContent=`${+month.slice(5)}月バンド費`;
+
+  // timeline
+  const st=monthStart(L), mItems=L.items.filter(it=>it.date.startsWith(month)), tl=$("timeline");
+  if(!loaded){tl.innerHTML='<div class="empty">読み込み中…</div>';}
+  else if(!S.opening.date){tl.innerHTML=`<div class="empty">最初に「設定」でスタート残高（金庫内・別分け）を入れてください。${canWrite?'<br><br><button class="btn" id="goSettings" type="button">スタート残高を入れる</button>':""}</div>`;const g=$("goSettings");if(g)g.onclick=()=>{$("settings").open=true;$("opDate").focus();};}
+  else if(!st){tl.innerHTML='<div class="empty">この月はスタート残高より前のため集計していません。</div>';}
+  else{
+    let h=`<div class="start"><strong>スタート</strong><div class="pair"><span>別分け<b>${fmt(st.b)}円</b></span><span>金庫内<b>${fmt(st.k)}円</b></span></div></div>`;
+    if(!mItems.length) h+=`<div class="empty">この月の記録はまだありません。右下の「＋ 記録する」から入れてください。</div>`;
+    let lastD="";
+    for(const it of mItems){
+      if(it.date!==lastD){lastD=it.date;h+=`<div class="dayhead"><strong>${md(it.date)}（${dow(it.date)}）</strong><button type="button" class="btn sm ghost" data-copyday="${it.date}">この日の報告文をコピー</button></div>`;}
+      h+=cardHtml(it)+`<div class="rest"><span>バンド費残り</span><b>${fmt(it.k)}円</b></div>`;}
+    tl.innerHTML=h;
+    tl.querySelectorAll("[data-copyday]").forEach(b=>b.onclick=async()=>{const d=b.dataset.copyday;
+      if(await copyText(dayReport(curL,d,curOrders),`${md(d)}の報告文をコピーしました`))return;
+      repSel=d;render();const t=$("report");t.scrollIntoView({block:"center"});t.focus();t.select();toast("選択しました。長押しでコピーしてください");});
+    tl.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{const[t,id]=b.dataset.open.split(":");openForm(t,id);});
+  }
+
+  // 後精算 (mail orders) — compact: unpaid one line per date, paid folded away by deposit
+  const allOrders=orders.slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));
+  const keepOpen=new Set([...$("pending").querySelectorAll("details[open]")].map(d=>d.dataset.key));
+  if(!allOrders.length){$("pending").innerHTML='<div class="empty">通販の記録はまだありません。「＋ 記録する → 通販（後精算）」から入れてください。</div>';}
+  else{
+    const dep=depMap(), unpaid=allOrders.filter(r=>!dep[r.id]);
+    const gross=a=>a.reduce((s,r)=>s+r.qty*r.price,0);
+    const cnt={};for(const r of allOrders)cnt[r.name]=(cnt[r.name]||0)+1;
+    const mainProd=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+    const who=r=>`${esc(r.member)} ${r.qty}枚${r.name!==mainProd?`（${esc(r.name)}）`:""}`;
+    const byD=new Map();for(const r of unpaid){if(!byD.has(r.date))byD.set(r.date,[]);byD.get(r.date).push(r);}
+    const rows=[...byD.entries()].map(([d,rs])=>rs.length===1
+      ?`<button class="crow" data-open="order:${esc(rs[0].id)}"><span class="cd">${md(d)}</span><span class="cw">${who(rs[0])}</span><span class="ca">${fmt(gross(rs))}</span></button>`
+      :`<details class="cgrp" data-key="d${d}" ${keepOpen.has("d"+d)?"open":""}><summary class="crow"><span class="cd">${md(d)}</span><span class="cw">${rs.map(who).join("・")}<small>${rs.length}件</small></span><span class="ca">${fmt(gross(rs))}</span></summary>${rs.map(r=>`<button class="crow sub" data-open="order:${esc(r.id)}"><span class="cw">${who(r)}</span><span class="ca">${fmt(r.qty*r.price)}</span></button>`).join("")}</details>`).join("");
+    const deps=txs.filter(isMail).sort((a,b)=>b.date.localeCompare(a.date));
+    const paidN=allOrders.length-unpaid.length;
+    $("pending").innerHTML=(unpaid.length
+      ?`<div class="psum"><span>未入金 ${unpaid.length}件・うち個人収益 ${fmt(unpaid.reduce((s,r)=>s+share(r),0))}円</span><span class="amt">${fmt(gross(unpaid))}円</span></div><div class="clist">${rows}</div>`
+      :`<div class="psum none"><span>未入金の通販はありません</span></div>`)+
+      (deps.length?`<details class="paid" data-key="paid" ${keepOpen.has("paid")?"open":""}><summary>入金済みを表示（${deps.length}回・${paidN}件）</summary><div class="clist">${deps.map(t=>`<button class="crow" data-open="tx:${esc(t.id)}"><span class="cd">${md(t.date)}</span><span class="cw">${esc(mailDates(t))}分</span><span class="ca">+${fmt(sum(t.lines))}</span></button>`).join("")}</div></details>`:"");
+  }
+  $("pending").querySelectorAll('[data-open^="tx:"]').forEach(b=>b.onclick=()=>openForm("tx",b.dataset.open.split(":")[1]));
+  $("pending").querySelectorAll('[data-open^="order:"]').forEach(b=>b.onclick=()=>openForm("order",b.dataset.open.split(":")[1]));
+  const openNow=pendingAsOf("9999-12-31");
+  pendingText=openNow.length?["後精算","・通販",...openNow.map(orderLine)].join("\n"):"";
+
+  // owed
+  const names=[...new Set([...S.members,...Object.keys(o)])].filter(n=>(o[n]||0)!==0||S.members.includes(n));
+  $("owed").innerHTML=names.length?'<div class="list">'+names.map(n=>`<div class="li"><span class="main"><span class="t">${esc(n)}</span><span class="m">ライブ物販の未精算分</span></span><span class="r"><span class="amt">${fmt(o[n]||0)}円</span>${canWrite&&(o[n]||0)>0?`<button class="btn sm ghost" data-pay="${esc(n)}" data-amt="${o[n]}">精算する</button>`:""}</span></div>`).join("")+'</div>':'<div class="empty">メンバーを設定すると、ここに個人収益が出ます。</div>';
+  $("owed").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>armed(b,`${fmt(+b.dataset.amt)}円 支払って確定`,async()=>{
+    await col("payouts").add({date:today(),member:b.dataset.pay,amount:+b.dataset.amt,createdAt:Date.now(),createdBy:uid});toast(`${b.dataset.pay}の個人収益を精算しました`);}));
+
+  // report — one day at a time (default: latest day), or the whole month
+  curL=L; curOrders=allOrders;
+  const days=st?[...new Set([...mItems.map(it=>it.date),...allOrders.filter(r=>r.date.startsWith(month)&&r.date>=S.opening.date).map(r=>r.date)])].sort():[];
+  const sel=repSel==="month"?"month":days.includes(repSel)?repSel:(days.length?days[days.length-1]:"month");
+  $("repDay").innerHTML=days.map(d=>`<option value="${d}" ${d===sel?"selected":""}>${md(d)}（${dow(d)}）</option>`).join("")+`<option value="month" ${sel==="month"?"selected":""}>${+month.slice(5)}月まとめ</option>`;
+  if(st&&sel!=="month"){
+    $("report").value=dayReport(L,sel,allOrders);
+  } else if(st){
+    const R=[`${+month.slice(5)}月バンド費`,"","スタート",`別分け:${fmt(st.b)}円`,`金庫内:${fmt(st.k)}円`,""];
+    R.push(...blocksText(mItems));
+    R.push(...pendingBlock(pendingAsOf(month+"-31")));
+    const ow=names.filter(n=>(o[n]||0)>0);
+    if(ow.length){R.push("個人収益(未精算)");for(const n of ow)R.push(`${n} ${fmt(o[n])}円`);R.push("");}
+    R.push("=は個人収益","個人収益は月末に1ヶ月分を精算");
+    $("report").value=R.join("\n");
+  } else $("report").value="";
+
+  renderSettings();
+  $("fab").hidden=!canWrite;
+}
+function cardHtml(it){
+  if(it.type==="event"){const e=it.ref,c=evCalc(e);
+    return `<button class="card" data-open="event:${esc(e.id)}"><span class="top"><span class="when">${mmdd(e.date)} 収益計算</span><span class="tag">ライブ</span></span>${e.title?`<span class="hint">${esc(e.title)}</span>`:""}
+    <dl class="kv"><dt>グッズ収益</dt><dd>${fmt(c.goods)}</dd><dt>　うち個人収益（月末精算）</dt><dd class="hint">${fmt(c.share)}</dd><dt>経費</dt><dd class="neg">−${fmt(c.exp)}</dd><dt>動員収益（${Number(e.attendance?.count)||0}人）</dt><dd>${fmt(c.att)}</dd><dt class="total">合計収益</dt><dd class="total ${c.total>=0?"pos":"neg"}">${sgn(c.total)}</dd></dl></button>`;}
+  if(it.type==="tx"&&isMail(it.ref)){const t=it.ref,amt=sum(t.lines),g=mailGross(t),d=amt-g;
+    return `<button class="card" data-open="tx:${esc(t.id)}"><span class="top"><span class="when">${md(t.date)}</span><span class="tag in">通販入金</span></span><dl class="kv"><dt>${esc(mailDates(t))}分</dt><dd class="pos">+${fmt(amt)}</dd><dt>　通販の売上</dt><dd class="hint">${fmt(g)}</dd><dt>　差（手数料など）</dt><dd class="hint">${d<0?"−":d>0?"+":""}${fmt(Math.abs(d))}</dd></dl>${t.memo?`<span class="hint">${esc(t.memo)}</span>`:""}</button>`;}
+  if(it.type==="tx"){const t=it.ref,lab={out:"支出",in:"収入",toBetsu:"別分けへ",fromBetsu:"別分けから"}[t.kind];
+    const lines=(t.kind==="toBetsu"||t.kind==="fromBetsu")?`<dt>${lab}</dt><dd>${fmt(sum(t.lines))}</dd>`:t.lines.map(l=>`<dt>${esc(l.name)}</dt><dd class="${t.kind==="in"?"pos":"neg"}">${t.kind==="in"?"+":"−"}${fmt(l.amount)}</dd>`).join("");
+    return `<button class="card" data-open="tx:${esc(t.id)}"><span class="top"><span class="when">${md(t.date)}</span><span class="tag ${t.kind==="in"?"in":"out"}">${lab}</span></span><dl class="kv">${lines}</dl>${t.memo?`<span class="hint">${esc(t.memo)}</span>`:""}</button>`;}
+  const p=it.ref;
+  return `<button class="card" data-open="payout:${esc(p.id)}"><span class="top"><span class="when">${md(p.date)}</span><span class="tag out">個人収益精算</span></span><dl class="kv"><dt>${esc(p.member)}へ支払い</dt><dd class="neg">−${fmt(p.amount)}</dd></dl></button>`;
+}
+
+/* ---------- settings ---------- */
+let prodDraft=null;
+function renderSettings(){
+  const n=S.members.length;
+  $("members").innerHTML=n?S.members.map((m,i)=>`<div class="mrow"><span class="mi">${i+1}</span><span class="mn">${esc(m)}</span>${canWrite?`<button type="button" class="x" data-mv="${i}" data-d="-1" aria-label="${esc(m)}を上へ" ${i===0?"disabled":""}>↑</button><button type="button" class="x" data-mv="${i}" data-d="1" aria-label="${esc(m)}を下へ" ${i===n-1?"disabled":""}>↓</button><button type="button" class="x" data-rm="${i}" aria-label="${esc(m)}を外す">×</button>`:""}</div>`).join(""):'<div class="mrow"><span></span><span class="hint">まだいません</span></div>';
+  $("members").querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{const i=+b.dataset.mv,j=i+(+b.dataset.d);if(j<0||j>=S.members.length)return;const a=S.members.slice();[a[i],a[j]]=[a[j],a[i]];setMembers(a);const nb=$("members").querySelector(`[data-mv="${j}"][data-d="${b.dataset.d}"]`);if(nb&&!nb.disabled)nb.focus();});
+  $("members").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>armed(b,"外す",()=>setMembers(S.members.filter((_,i)=>i!=b.dataset.rm))));
+  if(!prodDraft || !$("settings").contains(document.activeElement)) { prodDraft=S.products.map(p=>({...p})); drawProds(); }
+  if(!["opDate","opKinko","opBetsu"].includes(document.activeElement?.id)){
+    $("opDate").value=S.opening.date||""; $("opKinko").value=S.opening.date?S.opening.kinko:""; $("opBetsu").value=S.opening.date?S.opening.betsu:"";
+  }
+  $("memberForm").hidden=!canWrite; $("addProd").hidden=!canWrite; $("saveProd").hidden=!canWrite; $("saveOpening").hidden=!canWrite;
+}
+function drawProds(){
+  $("prodList").innerHTML=prodDraft.map((p,i)=>`<div class="pedit"><div class="ptop"><input type="text" id="pn${i}" value="${esc(p.name)}" placeholder="商品名" aria-label="商品名"><button type="button" class="x" data-i="${i}" aria-label="${esc(p.name)}を削除">×</button></div>
+    <div class="prow"><div class="field"><label for="pp${i}">単価（円）</label><input type="number" id="pp${i}" value="${p.price}" inputmode="numeric"></div>
+    <div class="field"><label for="pr${i}">分配額（円）</label><input type="number" id="pr${i}" value="${p.cut||0}" inputmode="numeric"></div>
+    <div class="field"><label for="pb${i}">内訳</label><select class="f" id="pb${i}">${BY_OPTS.map(([v,l])=>`<option value="${v}" ${byOf(p)===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
+    <div class="field" id="plw${i}" ${byOf(p)==="labels"?"":"hidden"}><label for="pl${i}">サイズ・種類（「,」区切り）</label><input type="text" id="pl${i}" value="${esc((p.labels||[]).join(","))}" placeholder="例：M,XL"></div></div>`).join("");
+  $("prodList").querySelectorAll(".x").forEach(b=>b.onclick=()=>{readProds();prodDraft.splice(+b.dataset.i,1);drawProds();});
+  prodDraft.forEach((_,i)=>{$("pb"+i).onchange=()=>{$("plw"+i).hidden=$("pb"+i).value!=="labels";};});
+}
+function readProds(){prodDraft=prodDraft.map((p,i)=>({id:p.id,name:$("pn"+i).value.trim(),price:Math.max(0,Math.round(+$("pp"+i).value||0)),cut:Math.max(0,Math.round(+$("pr"+i).value||0)),by:$("pb"+i).value,labels:$("pl"+i).value.split(/[,、，]/).map(x=>x.trim()).filter(Boolean)}));}
+$("addProd").onclick=()=>{readProds();prodDraft.push({id:"p_"+Date.now().toString(36),name:"",price:0,cut:0,by:"member",labels:[]});drawProds();$("pn"+(prodDraft.length-1)).focus();};
+$("saveProd").onclick=async()=>{readProds();const ps=prodDraft.filter(p=>p.name).map(p=>p.by==="labels"&&!p.labels.length?{...p,by:"none"}:p);await saveSettings({products:ps});prodDraft=null;toast("商品を保存しました");};
+$("saveOpening").onclick=async()=>{const d=$("opDate").value;if(!d){toast("日付を選んでください");return;}
+  await saveSettings({opening:{date:d,kinko:Math.round(+$("opKinko").value||0),betsu:Math.round(+$("opBetsu").value||0)}});month=d.slice(0,7);toast("スタート残高を保存しました");};
+$("memberForm").onsubmit=e=>{e.preventDefault();const n=$("memberName").value.trim();if(!n)return;if(S.members.includes(n)){toast("同じ名前がすでにあります");return;}$("memberName").value="";saveSettings({members:[...S.members,n]});};
+let memTimer=null;
+function setMembers(list){S.members=list;render();clearTimeout(memTimer);memTimer=setTimeout(()=>saveSettings({}),500);}
+async function saveSettings(patch){
+  try{await db.doc("settings/band").set({members:S.members,products:S.products,opening:S.opening,...patch});}
+  catch(e){handleErr(e);}
+}
+
+/* ---------- forms ---------- */
+const col=n=>db.collection(n);
+function armed(btn,label,fn){
+  if(!btn.classList.contains("armed")){const old=btn.textContent;btn.classList.add("armed");btn.textContent=label;setTimeout(()=>{if(btn.isConnected){btn.classList.remove("armed");btn.textContent=old;}},4000);return;}
+  btn.disabled=true;Promise.resolve(fn()).catch(handleErr).finally(()=>{btn.disabled=false;});
+}
+function handleErr(e,box){
+  let m="保存できませんでした。通信状態を確認して、もう一度お試しください。";
+  if(e&&e.code==="bad_pass"){m="合言葉が変わったようです。入れ直してください。";showGate(m);}
+  if(box){box.textContent=m;box.hidden=false;}else toast(m);
+}
+function setReadOnly(){if(!canWrite)return;canWrite=false;$("ro").hidden=false;render();}
+const sheet=$("sheet");
+function show(){$("scrim").hidden=false;}
+function closeSheet(){$("scrim").hidden=true;sheet.innerHTML="";}
+$("scrim").addEventListener("click",e=>{if(e.target.id==="scrim")closeSheet();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden)closeSheet();});
+$("fab").onclick=()=>{
+  sheet.oninput=null;sheet.onchange=null;sheet.onsubmit=e=>e.preventDefault();
+  sheet.innerHTML=`<h2>何を記録しますか？</h2><div class="choices">
+  <button type="button" class="choice" data-c="event"><b>ライブの収益計算</b><span>撮影券・チェキ・アクキーの売上、メイク代などの経費、動員</span></button>
+  <button type="button" class="choice" data-c="tx"><b>入出金</b><span>電池代・梱包材などの単発の支出や収入、別分けとの移動</span></button>
+  <button type="button" class="choice" data-c="order"><b>通販（後精算）</b><span>通販の注文と、そのお金を金庫に入れたときの入金をここで記録します</span></button></div>
+  <div class="actions"><div class="right"><button type="button" class="btn ghost" id="fx">閉じる</button></div></div>`;
+  sheet.querySelectorAll(".choice").forEach(b=>b.onclick=()=>openForm(b.dataset.c,null));
+  $("fx").onclick=closeSheet; show();
+};
+function footer(isEdit){return `<div class="err" id="fErr" hidden></div><div class="actions">${isEdit&&canWrite?'<button type="button" class="btn danger" id="fDel">削除</button>':""}<div class="right"><button type="button" class="btn ghost" id="fx">閉じる</button>${canWrite?'<button type="submit" class="btn">保存</button>':""}</div></div>`;}
+function wireFooter(colName,id){
+  $("fx").onclick=closeSheet;
+  const d=$("fDel"); if(d)d.onclick=()=>armed(d,"本当に削除する",async()=>{await col(colName).doc(id).delete();toast("削除しました");closeSheet();});
+}
+function defDate(){return month===ym(new Date())?today():month+"-01";}
+function linesHtml(lines){return lines.map((l,i)=>`<div class="lrow"><input type="text" id="ln${i}" value="${esc(l.name)}" placeholder="項目" aria-label="項目"><input type="number" class="a" id="la${i}" value="${l.amount||""}" inputmode="numeric" placeholder="金額" aria-label="金額"><button type="button" class="x" data-i="${i}" aria-label="行を削除">×</button></div>`).join("");}
+function readLines(n){const a=[];for(let i=0;i<n;i++){const nm=$("ln"+i),am=$("la"+i);if(!nm)continue;a.push({name:nm.value.trim(),amount:Math.round(+am.value||0)});}return a;}
+
+function openForm(type,id){
+  sheet.oninput=null;sheet.onchange=null;sheet.onsubmit=null;
+  if(type==="event")return eventForm(id);
+  if(type==="mail")return mailForm(id);
+  if(type==="tx"){const t=txs.find(x=>x.id===id);return t&&isMail(t)?mailForm(id):txForm(id);}
+  if(type==="order")return orderForm(id);
+  if(type==="payout")return payoutForm(id);
+}
+
+/* live event */
+function eventForm(id){
+  const e=id?events.find(x=>x.id===id):null;
+  const members=[...new Set([...S.members,...(e?e.sales.map(s=>s.member):[])])];
+  const prods=S.products.map(p=>({...p,by:byOf(p),labels:(p.labels||[]).slice()}));
+  if(e)for(const s of e.sales){let p=prods.find(p=>p.name===s.name);if(p){p.price=s.price;p.cut=s.cut;p.by=byOf(s);}else{p={id:"x_"+s.name,name:s.name,price:s.price,cut:s.cut,by:byOf(s),labels:[]};prods.push(p);} if(p.by==="labels"&&!p.labels.includes(s.member))p.labels.push(s.member);}
+  const labelsOf=p=>p.by==="none"?[""]:p.by==="labels"?p.labels:members;
+  const q=(pn,m)=>e?(e.sales.find(s=>s.name===pn&&s.member===m)?.qty||""):"";
+  let exps=e?e.expenses.map(x=>({...x})):[{name:"メイク代",amount:0},{name:"レンタルスペース代",amount:0}];
+  sheet.innerHTML=`<h2>${e?"収益計算を編集":"ライブの収益計算"}</h2>
+  <div class="grid2"><div class="field"><label for="eDate">日付</label><input type="date" id="eDate" value="${e?e.date:defDate()}"></div>
+  <div class="field"><label for="eTitle">ライブ名（任意）</label><input type="text" id="eTitle" value="${esc(e?.title||"")}" placeholder="例：下北沢◯◯"></div></div>
+  <div class="field"><span class="lbl">物販（枚数）</span>${prods.map((p,pi)=>`<div class="prodblock"><div class="ph"><strong>${esc(p.name)}</strong><span>${fmt(p.price)}円${p.cut?`・分配${fmt(p.cut)}円`:""}</span></div><div class="qtys">${labelsOf(p).length?labelsOf(p).map((m,mi)=>`<div class="qty"><label for="q${pi}_${mi}">${m===""?"数量":esc(m)}</label><input type="number" id="q${pi}_${mi}" min="0" inputmode="numeric" value="${q(p.name,m)}" placeholder="0"></div>`).join(""):'<span class="hint">先に「設定」でメンバーを追加してください。</span>'}</div></div>`).join("")}</div>
+  <div class="field"><span class="lbl">経費</span><div class="lines" id="eLines"></div><div class="chips" id="eChips">${EXP_PRESETS.map(n=>`<button type="button" class="chip">${n}</button>`).join("")}<button type="button" class="chip" data-blank="1">＋ 行を追加</button></div></div>
+  <div class="grid2"><div class="field"><label for="aCount">動員（人）</label><input type="number" id="aCount" inputmode="numeric" value="${e?(e.attendance?.count??""):""}"></div>
+  <div class="field"><label for="aAmt">動員収益（円）</label><input type="number" id="aAmt" inputmode="numeric" value="${e?(e.attendance?.amount??""):""}"></div></div>
+  <div class="preview" id="ePrev"></div>${footer(!!e)}`;
+  const draw=()=>{$("eLines").innerHTML=linesHtml(exps);$("eLines").querySelectorAll(".x").forEach(b=>b.onclick=()=>{exps=readLines(exps.length);exps.splice(+b.dataset.i,1);draw();prev();});};
+  const collect=()=>{
+    exps=readLines(exps.length);
+    const sales=[];prods.forEach((p,pi)=>labelsOf(p).forEach((m,mi)=>{const v=Math.round(+$(`q${pi}_${mi}`)?.value||0);if(v>0)sales.push({name:p.name,member:m,qty:v,price:p.price,cut:p.cut||0,by:p.by});}));
+    return {date:$("eDate").value,title:$("eTitle").value.trim(),sales,expenses:exps.filter(x=>x.name&&x.amount),attendance:{count:Math.round(+$("aCount").value||0),amount:Math.round(+$("aAmt").value||0)}};
+  };
+  const prev=()=>{const c=evCalc(collect());$("ePrev").innerHTML=`<dl class="kv"><dt>グッズ収益</dt><dd>${fmt(c.goods)}</dd><dt>メンバー分配差し引き合計</dt><dd>${fmt(c.afterShare)}</dd><dt>　うち個人収益</dt><dd>${fmt(c.share)}</dd><dt>経費</dt><dd class="neg">−${fmt(c.exp)}</dd><dt>動員収益</dt><dd>${fmt(c.att)}</dd><dt class="total">合計収益</dt><dd class="total ${c.total>=0?"pos":"neg"}">${sgn(c.total)}</dd></dl>`;};
+  draw();prev();
+  sheet.oninput=prev;
+  $("eChips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{exps=readLines(exps.length);exps.push({name:b.dataset.blank?"":b.textContent,amount:0});draw();$("la"+(exps.length-1)).focus();});
+  sheet.onsubmit=async ev=>{ev.preventDefault();const d=collect();
+    if(!d.date){handleErrMsg("日付を選んでください。");return;}
+    if(!d.sales.length&&!d.expenses.length&&!d.attendance.amount){handleErrMsg("売上・経費・動員のどれかを入力してください。");return;}
+    try{ if(e) await col("events").doc(e.id).set({...d,createdAt:e.createdAt||Date.now(),createdBy:e.createdBy||uid}); else await col("events").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(e?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+  wireFooter("events",id); lock(); show();
+}
+function handleErrMsg(m){const b=$("fErr");b.textContent=m;b.hidden=false;}
+function lock(){if(!canWrite)sheet.querySelectorAll("input,select,textarea,.chip,.x").forEach(x=>x.disabled=true);}
+
+/* tx */
+function txForm(id){
+  const t=id?txs.find(x=>x.id===id):null;
+  let kind=t?t.kind:"out", lines=t?t.lines.map(l=>({...l})):[{name:"",amount:0}];
+  sheet.innerHTML=`<h2>${t?"入出金を編集":"入出金"}</h2>
+  <div class="seg" role="group" aria-label="種類">${[["out","支出"],["in","収入"],["toBetsu","別分けへ"],["fromBetsu","別分けから"]].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===kind}">${l}</button>`).join("")}</div>
+  <div class="field"><label for="tDate">日付</label><input type="date" id="tDate" value="${t?t.date:defDate()}"></div>
+  <div class="field"><span class="lbl" id="tLbl">内訳</span><div class="lines" id="tLines"></div><div class="chips" id="tChips">${TX_PRESETS.map(n=>`<button type="button" class="chip">${n}</button>`).join("")}<button type="button" class="chip" data-blank="1">＋ 行を追加</button></div></div>
+  <div class="field"><label for="tMemo">メモ（任意）</label><input type="text" id="tMemo" value="${esc(t?.memo||"")}"></div>${footer(!!t)}`;
+  const draw=()=>{$("tLines").innerHTML=linesHtml(lines);$("tLines").querySelectorAll(".x").forEach(b=>b.onclick=()=>{lines=readLines(lines.length);if(lines.length>1)lines.splice(+b.dataset.i,1);draw();});};
+  draw();
+  sheet.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{kind=b.dataset.k;sheet.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));});
+  $("tChips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{lines=readLines(lines.length).filter((l,i,a)=>l.name||l.amount||a.length===1&&false);lines.push({name:b.dataset.blank?"":b.textContent,amount:0});draw();$("la"+(lines.length-1)).focus();});
+  sheet.onsubmit=async ev=>{ev.preventDefault();lines=readLines(lines.length);
+    let ls=lines.filter(l=>l.amount>0).map(l=>({name:l.name||(kind==="in"?"収入":"支出"),amount:l.amount}));
+    const d={date:$("tDate").value,kind,lines:ls,memo:$("tMemo").value.trim()};
+    if(!d.date){handleErrMsg("日付を選んでください。");return;} if(!ls.length){handleErrMsg("金額を1円以上で入力してください。");return;}
+    try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(t?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+  wireFooter("tx",id); lock(); show();
+}
+
+/* 通販: one sheet, two tabs (注文 / 入金) */
+function mailTabs(active){
+  return `<div class="seg two" role="group" aria-label="通販の記録の種類">${[["order","注文を記録"],["mail","入金を記録"]].map(([k,l])=>`<button type="button" data-mt="${k}" aria-pressed="${k===active}">${l}</button>`).join("")}</div>`;
+}
+function wireTabs(){sheet.querySelectorAll("[data-mt]").forEach(b=>b.onclick=()=>{if(b.getAttribute("aria-pressed")!=="true")openForm(b.dataset.mt,null);});}
+
+/* mail-order deposit: pick which days, type what actually went into the safe */
+function mailForm(id){
+  const t=id?txs.find(x=>x.id===id):null;
+  const dep=depMap(id), mine=new Set(t?t.orderIds:[]);
+  const avail=orders.filter(r=>!dep[r.id]||mine.has(r.id)).sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));
+  const byD=new Map();for(const r of avail){if(!byD.has(r.date))byD.set(r.date,[]);byD.get(r.date).push(r);}
+  const groups=[...byD.entries()];
+  sheet.innerHTML=`<h2>${t?"通販の入金を編集":"通販（後精算）"}</h2>${t?"":mailTabs("mail")}
+  <div class="field"><label for="mDate">金庫に入れた日</label><input type="date" id="mDate" value="${t?t.date:defDate()}"></div>
+  <div class="field"><span class="lbl">何日分？</span>${groups.length?`<div class="picks">${groups.map(([d,rs],i)=>`<label class="pick" for="mp${i}"><input type="checkbox" id="mp${i}" ${rs.every(r=>mine.has(r.id))&&t?"checked":""}><span><span class="d">${md(d)}分</span><br><span class="m">${rs.map(r=>`${esc(r.member)} ${r.qty}枚`).join("、")}</span></span><span class="amt">${fmt(rs.reduce((s,r)=>s+r.qty*r.price,0))}円</span></label>`).join("")}</div>`:'<div class="empty">未入金の通販はありません。</div>'}</div>
+  <div class="field"><label for="mAmt">金庫に入れた金額（円）</label><input type="number" id="mAmt" inputmode="numeric" min="1" value="${t?sum(t.lines):""}"></div>
+  <div class="field"><label for="mMemo">メモ（任意）</label><input type="text" id="mMemo" value="${esc(t?.memo||"")}" placeholder="例：振込手数料 −200円"></div>
+  <div class="preview" id="mPrev"></div>${footer(!!t)}`;
+  const picked=()=>groups.flatMap(([d,rs],i)=>$("mp"+i).checked?rs:[]);
+  const prev=()=>{const ps=picked(),g=ps.reduce((s,r)=>s+r.qty*r.price,0),a=Math.round(+$("mAmt").value||0),df=a-g;
+    $("mAmt").placeholder=g?String(g):"";
+    $("mPrev").innerHTML=`<dl class="kv"><dt>選んだ通販の売上</dt><dd>${fmt(g)}</dd><dt>金庫に入れた金額</dt><dd class="pos">+${fmt(a)}</dd><dt>差（手数料など）</dt><dd>${a?`${df<0?"−":df>0?"+":""}${fmt(Math.abs(df))}`:"—"}</dd></dl>${ps.length?`<span class="hint">報告文：通販入金(${[...new Set(ps.map(r=>md(r.date)))].join("・")}分)+${fmt(a)}</span>`:""}`;};
+  prev(); sheet.oninput=prev; sheet.onchange=prev;
+  sheet.onsubmit=async ev=>{ev.preventDefault();const ps=picked(),a=Math.round(+$("mAmt").value||0);
+    if(!ps.length){handleErrMsg("何日分かを1つ以上選んでください。");return;}
+    if(a<=0){handleErrMsg("金庫に入れた金額を1円以上で入力してください。");return;}
+    const d={date:$("mDate").value,kind:"in",lines:[{name:"通販入金",amount:a}],memo:$("mMemo").value.trim(),orderIds:ps.map(r=>r.id)};
+    if(!d.date){handleErrMsg("日付を選んでください。");return;}
+    try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(t?"更新しました":"入金を記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+  wireFooter("tx",id); wireTabs(); lock(); show();
+}
+
+/* order */
+function orderForm(id){
+  const r=id?orders.find(x=>x.id===id):null;
+  const members=[...new Set([...S.members,...(r?[r.member]:[])])];
+  const prods=S.products.slice(); if(r&&!prods.find(p=>p.name===r.name))prods.push({id:"x",name:r.name,price:r.price,cut:r.cut});
+  const defP=r?r.name:(prods.find(p=>/チェキ/.test(p.name))||prods[0]||{}).name;
+  sheet.innerHTML=`<h2>${r?"通販を編集":"通販（後精算）"}</h2>${r?"":mailTabs("order")}
+  <div class="grid2"><div class="field"><label for="oDate">注文日</label><input type="date" id="oDate" value="${r?r.date:defDate()}"></div>
+  <div class="field"><label for="oMem">メンバー</label><select class="f" id="oMem">${members.map(m=>`<option ${r&&r.member===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div></div>
+  <div class="grid2"><div class="field"><label for="oProd">商品</label><select class="f" id="oProd">${prods.map(p=>`<option ${p.name===defP?"selected":""}>${esc(p.name)}</option>`).join("")}</select></div>
+  <div class="field"><label for="oQty">枚数</label><input type="number" id="oQty" inputmode="numeric" min="1" value="${r?r.qty:""}"></div></div>
+  <div class="preview" id="oPrev"></div>${footer(!!r)}`;
+  const pinfo=()=>{const n=$("oProd").value;if(r&&n===r.name)return{price:r.price,cut:r.cut};const p=prods.find(p=>p.name===n)||{price:0,cut:0};return{price:p.price,cut:p.cut||0};};
+  const prev=()=>{const q=Math.round(+$("oQty").value||0),p=pinfo();$("oPrev").innerHTML=`<dl class="kv"><dt>売上</dt><dd>${fmt(q*p.price)}</dd><dt>うち個人収益（1枚${fmt(p.cut)}円）</dt><dd>${fmt(q*p.cut)}</dd></dl>`;};
+  prev(); sheet.oninput=prev; sheet.onchange=prev;
+  sheet.onsubmit=async ev=>{ev.preventDefault();const q=Math.round(+$("oQty").value||0),p=pinfo();
+    if(!members.length){handleErrMsg("先に「設定」でメンバーを追加してください。");return;}
+    if(q<=0){handleErrMsg("枚数を1以上で入力してください。");return;}
+    const d={date:$("oDate").value,member:$("oMem").value,name:$("oProd").value,qty:q,price:p.price,cut:p.cut};
+    try{ if(r) await col("orders").doc(r.id).set({...d,createdAt:r.createdAt||Date.now(),createdBy:r.createdBy||uid}); else await col("orders").add({...d,createdAt:Date.now(),createdBy:uid});
+      toast(r?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+  wireFooter("orders",id); wireTabs(); lock(); show();
+}
+
+/* payout */
+function payoutForm(id){
+  const p=payouts.find(x=>x.id===id); if(!p)return;
+  sheet.innerHTML=`<h2>個人収益の精算</h2>
+  <div class="grid2"><div class="field"><label for="pDate">日付</label><input type="date" id="pDate" value="${p.date}"></div>
+  <div class="field"><label for="pAmt">${esc(p.member)}へ支払った額</label><input type="number" id="pAmt" inputmode="numeric" value="${p.amount}"></div></div>${footer(true)}`;
+  sheet.onsubmit=async ev=>{ev.preventDefault();const a=Math.round(+$("pAmt").value||0);if(a<=0){handleErrMsg("金額を1円以上で入力してください。");return;}
+    try{await col("payouts").doc(p.id).set({date:$("pDate").value,member:p.member,amount:a,createdAt:p.createdAt||Date.now(),createdBy:p.createdBy||uid});toast("更新しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+  wireFooter("payouts",id); lock(); show();
+}
+
+/* ---------- wiring ---------- */
+$("month").onchange=e=>{month=e.target.value;render();};
+function shiftMonth(d){const[y,m]=month.split("-").map(Number);month=ym(new Date(y,m-1+d,1));render();}
+$("prevM").onclick=()=>shiftMonth(-1);$("nextM").onclick=()=>shiftMonth(1);
+$("copyPending").onclick=async()=>{if(!pendingText){toast("未入金の通販はありません");return;}try{await navigator.clipboard.writeText(pendingText);toast("後精算をコピーしました");}catch(e){toast("コピーできませんでした。報告文の欄から選択してください");}};
+$("repDay").onchange=e=>{repSel=e.target.value;render();};
+$("copyReport").onclick=async()=>{const t=$("report");if(!t.value){toast("コピーする報告文がありません");return;}if(await copyText(t.value,"コピーしました"))return;t.focus();t.select();toast("選択しました。長押しでコピーしてください");};
+
+render();
+
+/* ---------- data（スプレッドシート） ---------- */
+let pollTimer=null, started=false;
+function showGate(msg){
+  clearInterval(pollTimer);
+  $("gate").hidden=false;
+  const e=$("gateErr"); if(msg){e.textContent=msg;e.hidden=false;}else e.hidden=true;
+  setTimeout(()=>$("gatePass").focus(),50);
+}
+$("relogin").onclick=()=>{ls.del("bgb_pass");showGate();};
+$("gateForm").onsubmit=async ev=>{ev.preventDefault();
+  const p=$("gatePass").value.trim(); if(!p)return;
+  $("gateBtn").disabled=true;
+  const ok=await connect(p);
+  $("gateBtn").disabled=false;
+  if(ok){ls.set("bgb_pass",p);$("gate").hidden=true;$("gatePass").value="";}
+};
+function stamp(){const d=new Date();$("status").textContent=`メンバーと共有中・${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")} 更新`;}
+async function connect(pass){
+  uid=ls.get("bgb_uid"); if(!uid){uid="w_"+Math.random().toString(36).slice(2,12);ls.set("bgb_uid",uid);}
+  const nextDb=makeDb(sheetApi(pass),stamp);
+  try{await nextDb.refresh();}
+  catch(e){
+    if(e.code==="bad_pass"){showGate("合言葉が違います。");return false;}
+    $("status").textContent="保存先に接続できません";loaded=true;setReadOnly();
+    const g=$("gateErr");g.textContent="通信できませんでした。電波のいい場所でもう一度お試しください。";g.hidden=false;return false;
+  }
+  db=nextDb;
+  if(canWrite===false){canWrite=true;$("ro").hidden=true;}
+  subscribe();
+  clearInterval(pollTimer);
+  pollTimer=setInterval(()=>{if(!document.hidden)db.refresh().catch(onPollErr);},POLL_MS);
+  return true;
+}
+function onPollErr(e){if(e&&e.code==="bad_pass"){ls.del("bgb_pass");showGate("合言葉が変わったようです。入れ直してください。");}else $("status").textContent="通信できません（再接続を待っています）";}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)db.refresh().catch(onPollErr);});
+function subscribe(){
+  let got=0;const ready=()=>{if(++got>=5){loaded=true;} render();};
+  const clean=(d)=>({id:d.id,...(d.data()||{})});
+  const N=v=>Number(v)||0;
+  db.doc("settings/band").onSnapshot(s=>{const x=s.exists?s.data():{};
+    S.members=Array.isArray(x.members)?x.members.map(String):[];
+    S.products=Array.isArray(x.products)&&x.products.length?x.products.map(p=>({id:String(p.id||p.name),name:String(p.name||""),price:N(p.price),cut:cutOf(p),by:byOf(p),labels:Array.isArray(p.labels)?p.labels.map(String):[]})):DEFAULT_PRODUCTS.slice();
+    S.opening=x.opening&&x.opening.date?{date:String(x.opening.date),kinko:N(x.opening.kinko),betsu:N(x.opening.betsu)}:{date:"",kinko:0,betsu:0};
+    if(!loaded&&S.opening.date&&month<S.opening.date.slice(0,7))month=S.opening.date.slice(0,7);
+    ready();});
+  col("events").onSnapshot(s=>{events=s.docs.map(clean).map(e=>({...e,date:String(e.date||""),title:String(e.title||""),sales:(e.sales||[]).map(x=>({name:String(x.name),member:String(x.member??""),qty:N(x.qty),price:N(x.price),cut:cutOf(x),by:byOf(x)})),expenses:(e.expenses||[]).map(x=>({name:String(x.name),amount:N(x.amount)})),attendance:{count:N(e.attendance?.count),amount:N(e.attendance?.amount)},createdAt:N(e.createdAt)}));ready();});
+  col("tx").onSnapshot(s=>{txs=s.docs.map(clean).map(t=>({...t,date:String(t.date||""),kind:["in","out","toBetsu","fromBetsu"].includes(t.kind)?t.kind:"out",lines:(t.lines||[]).map(l=>({name:String(l.name),amount:N(l.amount)})),memo:String(t.memo||""),orderIds:Array.isArray(t.orderIds)?t.orderIds.map(String):[],createdAt:N(t.createdAt)}));ready();});
+  col("orders").onSnapshot(s=>{orders=s.docs.map(clean).map(o=>({...o,date:String(o.date||""),member:String(o.member||""),name:String(o.name||""),qty:N(o.qty),price:N(o.price),cut:cutOf(o),createdAt:N(o.createdAt)}));ready();});
+  col("payouts").onSnapshot(s=>{payouts=s.docs.map(clean).map(p=>({...p,date:String(p.date||""),member:String(p.member||""),amount:N(p.amount),createdAt:N(p.createdAt)}));ready();});
+}
+(async()=>{
+  const saved=ls.get("bgb_pass");
+  if(saved){const ok=await connect(saved);if(!ok&&$("gate").hidden)showGate($("gateErr").textContent||"");}
+  else showGate();
+})();
+})();
+</script>
+</body>
+</html>
