@@ -183,10 +183,14 @@
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1XLF_eDXuLosutPokO0rGk0LC-Qi7dPUlmxU1e9J3A0k/gviz/tq?tqx=out:csv&sheet=%E3%83%A9%E3%82%A4%E3%83%96";
 
 // スプレッドシートが読めないときの予備（今のライブ情報）
+// 同期（link-page-sync）のたびに、ページに載る直近3本で書きかえる。
+// FALLBACK_LIVES_START
 const FALLBACK_LIVES = [
-  { date: "2026-11-30", venue: "今池3STAR",   url: "https://eplus.jp/sf/detail/4612540001-P0030001", memo: "" },
-  { date: "2026-12-10", venue: "心斎橋JUZA",  url: "https://livepocket.jp/e/kj1210",                memo: "" },
+  { date: "2026-12-10", venue: "心斎橋JUZA", url: "https://livepocket.jp/e/kj1210", memo: "" },
+  { date: "2026-12-17", venue: "心斎橋soma", url: "https://livepocket.jp/e/critical48", memo: "" },
+  { date: "2026-12-18", venue: "渋谷REX", url: "https://eplus.jp/sf/detail/4638030001-P0030001", memo: "" },
 ];
+// FALLBACK_LIVES_END
 
 const CHEKI = [
   { label: "当日チェキ予約", sub: "bitfan",     url: "https://blackgrowberry.bitfan.id/q/5203", icon: "camera" },
@@ -283,7 +287,7 @@ function renderLives(list){
     .map(l => ({ ...l, d: parseDate(l.date) }))
     .filter(l => l.d && l.d > t)   // ライブ当日になったら外して、次のライブを出す
     .sort((a,b) => a.d - b.d)
-    .slice(0, 2);   // 直近2本だけ載せる
+    .slice(0, 3);   // 直近3本だけ載せる
 
   const el = document.getElementById("live");
   if (!lives.length){
