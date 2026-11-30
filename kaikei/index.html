@@ -675,10 +675,10 @@ function handleErr(e,box){
 }
 function setReadOnly(){if(!canWrite)return;canWrite=false;$("ro").hidden=false;render();}
 const sheet=$("sheet");
-function show(){$("scrim").hidden=false;}
-function closeSheet(){$("scrim").hidden=true;sheet.innerHTML="";}
-$("scrim").addEventListener("click",e=>{if(e.target.id==="scrim")closeSheet();});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden)closeSheet();});
+function show(){saving=false;$("scrim").hidden=false;}
+function closeSheet(){$("scrim").hidden=true;sheet.innerHTML="";saving=false;}
+$("scrim").addEventListener("click",e=>{if(e.target.id==="scrim"&&!saving)closeSheet();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden&&!saving)closeSheet();});
 $("fab").onclick=()=>{
   sheet.oninput=null;sheet.onchange=null;sheet.onsubmit=e=>e.preventDefault();
   sheet.innerHTML=`<h2>何を記録しますか？</h2><div class="choices">
@@ -737,11 +737,15 @@ function eventForm(id){
   sheet.onsubmit=async ev=>{ev.preventDefault();const d=collect();
     if(!d.date){handleErrMsg("日付を選んでください。");return;}
     if(!d.sales.length&&!d.expenses.length&&!d.attendance.amount){handleErrMsg("売上・経費・動員のどれかを入力してください。");return;}
-    try{ if(e) await col("events").doc(e.id).set({...d,createdAt:e.createdAt||Date.now(),createdBy:e.createdBy||uid}); else await col("events").add({...d,createdAt:Date.now(),createdBy:uid});
-      month=d.date.slice(0,7);toast(e?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+    setSaving(true);try{ if(e) await col("events").doc(e.id).set({...d,createdAt:e.createdAt||Date.now(),createdBy:e.createdBy||uid}); else await col("events").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(e?"更新しました":"記録しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
   wireFooter("events",id); lock(); show();
 }
 function handleErrMsg(m){const b=$("fErr");b.textContent=m;b.hidden=false;}
+/* 保存中は保存・削除ボタンを押せなくする（2回押しで2件できるのを防ぐ） */
+let saving=false;
+function setSaving(on){saving=on;const b=sheet.querySelector('button[type=submit]');if(b){b.disabled=on;b.textContent=on?"保存中…":"保存";}const d=$("fDel");if(d)d.disabled=on;const x=$("fx");if(x)x.disabled=on;}
+sheet.addEventListener("submit",e=>{if(saving){e.preventDefault();e.stopImmediatePropagation();}},true);
 function lock(){if(!canWrite)sheet.querySelectorAll("input,select,textarea,.chip,.x").forEach(x=>x.disabled=true);}
 
 /* tx */
@@ -761,8 +765,8 @@ function txForm(id){
     let ls=lines.filter(l=>l.amount>0).map(l=>({name:l.name||(kind==="in"?"収入":"支出"),amount:l.amount}));
     const d={date:$("tDate").value,kind,lines:ls,memo:$("tMemo").value.trim()};
     if(!d.date){handleErrMsg("日付を選んでください。");return;} if(!ls.length){handleErrMsg("金額を1円以上で入力してください。");return;}
-    try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
-      month=d.date.slice(0,7);toast(t?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+    setSaving(true);try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(t?"更新しました":"記録しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
   wireFooter("tx",id); lock(); show();
 }
 
@@ -795,8 +799,8 @@ function mailForm(id){
     if(a<=0){handleErrMsg("金庫に入れた金額を1円以上で入力してください。");return;}
     const d={date:$("mDate").value,kind:"in",lines:[{name:"通販入金",amount:a}],memo:$("mMemo").value.trim(),orderIds:ps.map(r=>r.id)};
     if(!d.date){handleErrMsg("日付を選んでください。");return;}
-    try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
-      month=d.date.slice(0,7);toast(t?"更新しました":"入金を記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+    setSaving(true);try{ if(t) await col("tx").doc(t.id).set({...d,createdAt:t.createdAt||Date.now(),createdBy:t.createdBy||uid}); else await col("tx").add({...d,createdAt:Date.now(),createdBy:uid});
+      month=d.date.slice(0,7);toast(t?"更新しました":"入金を記録しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
   wireFooter("tx",id); wireTabs(); lock(); show();
 }
 
@@ -819,8 +823,8 @@ function orderForm(id){
     if(!members.length){handleErrMsg("先に「設定」でメンバーを追加してください。");return;}
     if(q<=0){handleErrMsg("枚数を1以上で入力してください。");return;}
     const d={date:$("oDate").value,member:$("oMem").value,name:$("oProd").value,qty:q,price:p.price,cut:p.cut};
-    try{ if(r) await col("orders").doc(r.id).set({...d,createdAt:r.createdAt||Date.now(),createdBy:r.createdBy||uid}); else await col("orders").add({...d,createdAt:Date.now(),createdBy:uid});
-      toast(r?"更新しました":"記録しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+    setSaving(true);try{ if(r) await col("orders").doc(r.id).set({...d,createdAt:r.createdAt||Date.now(),createdBy:r.createdBy||uid}); else await col("orders").add({...d,createdAt:Date.now(),createdBy:uid});
+      toast(r?"更新しました":"記録しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
   wireFooter("orders",id); wireTabs(); lock(); show();
 }
 
@@ -831,7 +835,7 @@ function payoutForm(id){
   <div class="grid2"><div class="field"><label for="pDate">日付</label><input type="date" id="pDate" value="${p.date}"></div>
   <div class="field"><label for="pAmt">${esc(p.member)}へ支払った額</label><input type="number" id="pAmt" inputmode="numeric" value="${p.amount}"></div></div>${footer(true)}`;
   sheet.onsubmit=async ev=>{ev.preventDefault();const a=Math.round(+$("pAmt").value||0);if(a<=0){handleErrMsg("金額を1円以上で入力してください。");return;}
-    try{await col("payouts").doc(p.id).set({date:$("pDate").value,member:p.member,amount:a,createdAt:p.createdAt||Date.now(),createdBy:p.createdBy||uid});toast("更新しました");closeSheet();}catch(er){handleErr(er,$("fErr"));}};
+    setSaving(true);try{await col("payouts").doc(p.id).set({date:$("pDate").value,member:p.member,amount:a,createdAt:p.createdAt||Date.now(),createdBy:p.createdBy||uid});toast("更新しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
   wireFooter("payouts",id); lock(); show();
 }
 
