@@ -275,15 +275,6 @@ details.paid > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:
     <div class="timeline" id="timeline"></div>
   </section>
 
-  <section aria-labelledby="h-stock">
-    <div class="sec-head">
-      <h2 id="h-stock">物販在庫</h2>
-      <button class="btn sm" id="stockBtn" type="button">在庫を増減</button>
-    </div>
-    <div id="stock"></div>
-    <span class="hint">ライブと通販の記録から自動で減ります。入荷・撮り損じ・数え直しは「在庫を増減」から。</span>
-  </section>
-
   <section aria-labelledby="h-owed">
     <div class="sec-head"><h2 id="h-owed">個人収益</h2><span class="hint">月末に1ヶ月分を精算（通販の後精算は含みません）</span></div>
     <div id="owed"></div>
@@ -308,6 +299,15 @@ details.paid > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:
     </div>
     <textarea class="report" id="report" readonly aria-label="報告文"></textarea>
     <span class="hint">日ごとに、その日の始まりの残高から作成します。月の分をまとめたいときは「月まとめ」を選んでください。</span>
+  </section>
+
+  <section aria-labelledby="h-stock">
+    <div class="sec-head">
+      <h2 id="h-stock">物販在庫</h2>
+      <button class="btn sm" id="stockBtn" type="button">在庫を増減</button>
+    </div>
+    <div id="stock"></div>
+    <span class="hint">ライブと通販の記録から自動で減ります。入荷・撮り損じ・数え直しは「在庫を増減」から。</span>
   </section>
 
   <details class="settings" id="settings">
