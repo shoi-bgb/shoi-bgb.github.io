@@ -164,6 +164,7 @@ input[type=text],input[type=number],input[type=date],input[type=password],select
 .chip:hover{border-color:var(--berry);color:var(--berry)}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sunk);border-radius:12px;padding:4px;gap:4px}
 .seg.two{grid-template-columns:1fr 1fr}
+.seg.three{grid-template-columns:repeat(3,1fr)}
 .seg button{border:0;background:none;border-radius:9px;padding:8px 4px;font-weight:700;font-size:13px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .preview{background:var(--sunk);border-radius:var(--r);padding:12px 14px}
@@ -176,6 +177,17 @@ input[type=text],input[type=number],input[type=date],input[type=password],select
 .pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .pill.ok{background:var(--sunk);color:var(--muted)}
+.pill.bad{background:var(--out-soft);color:var(--out)}
+/* 物販在庫 */
+.stock{display:flex;flex-direction:column;gap:10px}
+.sgrp{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.sgh{font-weight:700;font-size:13px;padding:10px 14px;background:var(--sunk)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 14px;border-top:1px solid var(--line);font-size:14px}
+.sgh + .srow{border-top:0}
+.srow .sq{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.srow .sq b{font-size:16px}
+.srow .sq small{color:var(--muted);font-size:12px}
+.srow.bad .sq b{color:var(--out)} .srow.warn .sq b{color:var(--warn)}
 .psum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--warn-soft);color:var(--warn);border-radius:var(--r);padding:10px 14px;font-size:13px;font-weight:700}
 .psum.none{background:var(--sunk);color:var(--muted)}
 .clist{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
@@ -261,6 +273,15 @@ details.paid > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:
       </div>
     </div>
     <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section aria-labelledby="h-stock">
+    <div class="sec-head">
+      <h2 id="h-stock">物販在庫</h2>
+      <button class="btn sm" id="stockBtn" type="button">在庫を増減</button>
+    </div>
+    <div id="stock"></div>
+    <span class="hint">ライブと通販の記録から自動で減ります。入荷・撮り損じ・数え直しは「在庫を増減」から。</span>
   </section>
 
   <section aria-labelledby="h-owed">
@@ -408,6 +429,9 @@ const EXP_PRESETS=["チェキフィルム代","レンタルスペース代","メ
 const TX_PRESETS=["電池代","梱包材","送料","チェキフィルム代","スタジオ代"];
 
 let db=null, canWrite=true, uid=null;
+/* 物販在庫：設定（settings/inventory）と増減の記録（settings/adj_…） */
+const DEFAULT_INV={"start":"2026-11-30","items":[{"id":"film","group":"チェキフィルム","label":"","qty":53,"unit":"枚","low":20,"match":[{"product":"予約チェキ"},{"product":"当日チェキ"}]},{"id":"akiki_ROZE","group":"アクキー","label":"ROZE","qty":1,"made":15,"unit":"個","low":2,"match":[{"product":"アクキー","member":"ROZE"},{"product":"アクキーコンプリートセット"}]},{"id":"akiki_陽希","group":"アクキー","label":"陽希","qty":0,"made":15,"unit":"個","low":2,"match":[{"product":"アクキー","member":"陽希"},{"product":"アクキーコンプリートセット"}]},{"id":"akiki_燿威","group":"アクキー","label":"燿威","qty":0,"made":10,"unit":"個","low":2,"match":[{"product":"アクキー","member":"燿威"},{"product":"アクキーコンプリートセット"}]},{"id":"akiki_EBICHAN","group":"アクキー","label":"EBICHAN","qty":5,"made":10,"unit":"個","low":2,"match":[{"product":"アクキー","member":"EBICHAN"},{"product":"アクキーコンプリートセット"}]},{"id":"akiki_tatsuya","group":"アクキー","label":"tatsuya","qty":6,"made":8,"unit":"個","low":2,"match":[{"product":"アクキー","member":"tatsuya"},{"product":"アクキーコンプリートセット"}]},{"id":"tshirt_XL","group":"LOGO Tシャツ","label":"XL","qty":0,"unit":"枚","low":1,"match":[{"product":"LOGO Tシャツ","member":"XL"}]},{"id":"tshirt_M","group":"LOGO Tシャツ","label":"M","qty":5,"unit":"枚","low":1,"match":[{"product":"LOGO Tシャツ","member":"M"}]}]};
+let INV=null, ADJ=[];
 const S={members:[],products:DEFAULT_PRODUCTS.slice(),opening:{date:"",kinko:0,betsu:0}};
 let events=[],txs=[],orders=[],payouts=[];
 let month=ym(new Date());
@@ -617,6 +641,7 @@ function render(){
     $("report").value=R.join("\n");
   } else $("report").value="";
 
+  renderStock();
   renderSettings();
   $("fab").hidden=!canWrite;
 }
@@ -624,6 +649,73 @@ function render(){
 function payGroupHtml(g){
   const total=g.reduce((a,it)=>a+it.ref.amount,0);
   return `<div class="card"><span class="top"><span class="when">${md(g[0].date)}</span><span class="tag out">個人収益精算</span></span><div class="paylist">${g.map(it=>`<button type="button" class="payrow" data-open="payout:${esc(it.ref.id)}"><span>${esc(it.ref.member)}</span><span class="amt neg">−${fmt(it.ref.amount)}</span></button>`).join("")}</div><dl class="kv"><dt class="total">合計${g.length>1?`（${g.length}人）`:""}</dt><dd class="total neg">−${fmt(total)}</dd></dl></div>`;
+}
+/* ---------- 物販在庫 ---------- */
+const itemName=it=>it.group+(it.label?" "+it.label:"");
+function stockState(exceptAdj){
+  if(!INV||!Array.isArray(INV.items))return null;
+  const start=INV.start||"0000-00-00", used={}, plus={}, made={};
+  const items=INV.items.map(x=>({id:String(x.id),group:String(x.group||""),label:String(x.label||""),qty:Number(x.qty)||0,made:x.made==null?null:Number(x.made)||0,unit:String(x.unit||""),low:Number(x.low)||0,match:Array.isArray(x.match)?x.match:[]}));
+  for(const it of items){used[it.id]=0;plus[it.id]=0;made[it.id]=0;}
+  const apply=(name,member,qty)=>{for(const it of items)for(const m of it.match)if(m.product===name&&(m.member==null||m.member===member))used[it.id]+=qty;};
+  for(const e of events) if(e.date>start) for(const x of e.sales) if(x.qty>0) apply(x.name,x.member,x.qty);
+  for(const o of orders) if(o.date>start&&o.qty>0) apply(o.name,o.member,o.qty);
+  for(const a of ADJ){if(a.id===exceptAdj||!(a.item in plus))continue;plus[a.item]+=a.delta;if(a.kind==="in")made[a.item]+=a.delta;}
+  return items.map(it=>({...it,cur:it.qty-used[it.id]+plus[it.id],madeNow:it.made==null?null:it.made+made[it.id]}));
+}
+function renderStock(){
+  const box=$("stock"), btn=$("stockBtn");
+  if(!loaded){box.innerHTML='<div class="empty">読み込み中…</div>';btn.hidden=true;return;}
+  const st=stockState();
+  if(!st){
+    btn.hidden=true;
+    const d=DEFAULT_INV;
+    box.innerHTML=`<div class="empty">在庫の管理はまだ始まっていません。${canWrite?`<br>${esc(d.start.slice(5).replace("-","/"))}時点の在庫（${d.items.map(it=>esc(itemName(it))+" "+it.qty+(it.made!=null?"/"+it.made:"")).join("、")}）で始めます。<br><br><button class="btn" id="stockStart" type="button">この在庫で始める</button>`:""}</div>`;
+    const b=$("stockStart"); if(b)b.onclick=()=>armed(b,"保存して始める",async()=>{await col("settings").doc("inventory").set(JSON.parse(JSON.stringify(DEFAULT_INV)));toast("在庫の管理を始めました");});
+    return;
+  }
+  btn.hidden=!canWrite;
+  const groups=[];for(const it of st){let g=groups.find(g=>g.name===it.group);if(!g){g={name:it.group,items:[]};groups.push(g);}g.items.push(it);}
+  const row=it=>{const cls=it.cur<=0?"bad":it.cur<=it.low?"warn":"";
+    const pill=it.cur<=0?'<span class="pill bad">なし</span>':it.cur<=it.low?'<span class="pill warn">残りわずか</span>':"<span></span>";
+    return `<div class="srow ${cls}"><span>${esc(it.label||"残り")}</span>${pill}<span class="sq"><b>${it.cur}</b>${it.madeNow!=null?`<small>/${it.madeNow}</small>`:""}<small>${esc(it.unit)}</small></span></div>`;};
+  const lab={in:"入荷",loss:"撮り損じ・破損",count:"数え直し"};
+  const hist=ADJ.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).slice(0,30);
+  const keep=box.querySelector("details.paid[open]");
+  box.innerHTML='<div class="stock">'+groups.map(g=>`<div class="sgrp"><div class="sgh">${esc(g.name)}</div>${g.items.map(row).join("")}</div>`).join("")+'</div>'+
+    (hist.length?`<details class="paid" ${keep?"open":""}><summary>増減の記録を表示（${ADJ.length}件）</summary><div class="clist">${hist.map(a=>{const it=st.find(x=>x.id===a.item);return `<button class="crow" data-adj="${esc(a.id)}"><span class="cd">${md(a.date)}</span><span class="cw">${esc(it?itemName(it):a.item)}<small>${lab[a.kind]||""}${a.memo?"・"+esc(a.memo):""}</small></span><span class="ca">${a.delta>0?"+":a.delta<0?"−":"±"}${Math.abs(a.delta)}</span></button>`;}).join("")}</div></details>`:"");
+  box.querySelectorAll("[data-adj]").forEach(b=>b.onclick=()=>openForm("adj",b.dataset.adj));
+}
+$("stockBtn").onclick=()=>openForm("adj",null);
+function adjForm(id){
+  const a=id?ADJ.find(x=>x.id===id):null;
+  const st=stockState(id); if(!st)return;
+  let kind=a?a.kind:"in";
+  const val=a?(a.kind==="count"?(a.to??""):Math.abs(a.delta)):"";
+  sheet.innerHTML=`<h2>${a?"在庫の増減を編集":"在庫を増減"}</h2>
+  <div class="seg three" role="group" aria-label="種類">${[["in","入荷"],["loss","撮り損じ・破損"],["count","数え直し"]].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===kind}">${l}</button>`).join("")}</div>
+  <div class="grid2"><div class="field"><label for="sDate">日付</label><input type="date" id="sDate" value="${a?a.date:today()}"></div>
+  <div class="field"><label for="sItem">品目</label><select class="f" id="sItem">${st.map(it=>`<option value="${esc(it.id)}" ${a&&a.item===it.id?"selected":""}>${esc(itemName(it))}</option>`).join("")}</select></div></div>
+  <div class="field"><label for="sQty" id="sQtyL"></label><input type="number" id="sQty" inputmode="numeric" min="0" value="${val}"></div>
+  <div class="field"><label for="sMemo">メモ（任意）</label><input type="text" id="sMemo" value="${esc(a?.memo||"")}" placeholder="例：フィルム2箱購入"></div>
+  <div class="preview" id="sPrev"></div>${footer(!!a)}`;
+  const delta=()=>{const it=st.find(x=>x.id===$("sItem").value),n=Math.round(+$("sQty").value||0);if(!it)return 0;return kind==="in"?n:kind==="loss"?-n:n-it.cur;};
+  const prev=()=>{const it=st.find(x=>x.id===$("sItem").value);
+    $("sQtyL").textContent={in:"入荷した数",loss:"減った数",count:"数えた実際の数"}[kind];
+    const filled=$("sQty").value!=="";
+    $("sPrev").innerHTML=it?`<dl class="kv"><dt>${esc(itemName(it))}</dt><dd>${it.cur}${esc(it.unit)} → ${filled?it.cur+delta():"?"}${esc(it.unit)}</dd>${it.madeNow!=null&&kind==="in"?`<dt>作った数</dt><dd>${it.madeNow} → ${filled?it.madeNow+delta():"?"}</dd>`:""}</dl>`:"";};
+  prev(); sheet.oninput=prev; sheet.onchange=prev;
+  sheet.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{kind=b.dataset.k;sheet.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));prev();});
+  sheet.onsubmit=async ev=>{ev.preventDefault();
+    const raw=$("sQty").value, n=Math.round(+raw||0), date=$("sDate").value;
+    if(!date){handleErrMsg("日付を選んでください。");return;}
+    if(raw===""||n<0||(kind!=="count"&&n<=0)){handleErrMsg(kind==="count"?"数えた数を0以上で入力してください。":"数を1以上で入力してください。");return;}
+    const dl=delta(); if(kind==="count"&&dl===0&&!a){handleErrMsg("今の在庫と同じ数です。");return;}
+    const d={date,kind,item:$("sItem").value,delta:dl,memo:$("sMemo").value.trim(),createdAt:a?.createdAt||Date.now(),createdBy:a?.createdBy||uid};
+    if(kind==="count")d.to=n;
+    const docId=a?a.id:"adj_"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    setSaving(true);try{await col("settings").doc(docId).set(d);toast(a?"更新しました":"在庫を更新しました");closeSheet();}catch(er){setSaving(false);handleErr(er,$("fErr"));}};
+  wireFooter("settings",id); lock(); show();
 }
 function cardHtml(it){
   if(it.type==="event"){const e=it.ref,c=evCalc(e);
@@ -716,6 +808,7 @@ function openForm(type,id){
   if(type==="tx"){const t=txs.find(x=>x.id===id);return t&&isMail(t)?mailForm(id):txForm(id);}
   if(type==="order")return orderForm(id);
   if(type==="payout")return payoutForm(id);
+  if(type==="adj"){sheet.oninput=null;sheet.onchange=null;return adjForm(id);}
 }
 
 /* live event */
@@ -896,9 +989,14 @@ async function connect(pass){
 function onPollErr(e){if(e&&e.code==="bad_pass"){ls.del("bgb_pass");showGate("合言葉が変わったようです。入れ直してください。");}else $("status").textContent="通信できません（再接続を待っています）";}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)db.refresh().catch(onPollErr);});
 function subscribe(){
-  let got=0;const ready=()=>{if(++got>=5){loaded=true;} render();};
+  let got=0;const ready=()=>{if(++got>=6){loaded=true;} render();};
   const clean=(d)=>({id:d.id,...(d.data()||{})});
   const N=v=>Number(v)||0;
+  col("settings").onSnapshot(s=>{const docs=s.docs.map(clean);
+    const inv=docs.find(d=>d.id==="inventory");
+    INV=inv&&Array.isArray(inv.items)?{start:String(inv.start||""),items:inv.items}:null;
+    ADJ=docs.filter(d=>d.id.startsWith("adj_")).map(a=>({id:a.id,date:String(a.date||""),kind:["in","loss","count"].includes(a.kind)?a.kind:"in",item:String(a.item||""),delta:N(a.delta),to:a.to==null?null:N(a.to),memo:String(a.memo||""),createdAt:N(a.createdAt)}));
+    ready();});
   db.doc("settings/band").onSnapshot(s=>{const x=s.exists?s.data():{};
     S.members=Array.isArray(x.members)?x.members.map(String):[];
     S.products=Array.isArray(x.products)&&x.products.length?x.products.map(p=>({id:String(p.id||p.name),name:String(p.name||""),price:N(p.price),cut:cutOf(p),by:byOf(p),labels:Array.isArray(p.labels)?p.labels.map(String):[]})):DEFAULT_PRODUCTS.slice();
