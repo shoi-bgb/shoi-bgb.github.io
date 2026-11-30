@@ -198,6 +198,10 @@ details.paid > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:
 .pick input{width:20px;height:20px;accent-color:var(--berry)}
 .pick .d{font-weight:700}
 .pick .m{font-size:12px;color:var(--muted)}
+.paylist{display:flex;flex-direction:column}
+.payrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:8px 2px;font-size:14px;text-align:left}
+.payrow:first-child{border-top:0}
+.payrow:hover{background:var(--sunk)}
 .readonly-note{background:var(--warn-soft);color:var(--warn);border-radius:var(--r);padding:10px 14px;font-size:13px}
 
 /* 合言葉 */
@@ -552,8 +556,10 @@ function render(){
     let h=`<div class="start"><strong>スタート</strong><div class="pair"><span>別分け<b>${fmt(st.b)}円</b></span><span>金庫内<b>${fmt(st.k)}円</b></span></div></div>`;
     if(!mItems.length) h+=`<div class="empty">この月の記録はまだありません。右下の「＋ 記録する」から入れてください。</div>`;
     let lastD="";
-    for(const it of mItems){
+    for(let i=0;i<mItems.length;i++){const it=mItems[i];
       if(it.date!==lastD){lastD=it.date;h+=`<div class="dayhead"><strong>${md(it.date)}（${dow(it.date)}）</strong><button type="button" class="btn sm ghost" data-copyday="${it.date}">この日の報告文をコピー</button></div>`;}
+      if(it.type==="payout"){const g=[it];while(i+1<mItems.length&&mItems[i+1].type==="payout"&&mItems[i+1].date===it.date)g.push(mItems[++i]);
+        h+=payGroupHtml(g)+`<div class="rest"><span>バンド費残り</span><b>${fmt(g[g.length-1].k)}円</b></div>`;continue;}
       h+=cardHtml(it)+`<div class="rest"><span>バンド費残り</span><b>${fmt(it.k)}円</b></div>`;}
     tl.innerHTML=h;
     tl.querySelectorAll("[data-copyday]").forEach(b=>b.onclick=async()=>{const d=b.dataset.copyday;
@@ -613,6 +619,11 @@ function render(){
 
   renderSettings();
   $("fab").hidden=!canWrite;
+}
+/* 同じ日の個人収益精算は1枚にまとめる（行を押すとその人の分を編集） */
+function payGroupHtml(g){
+  const total=g.reduce((a,it)=>a+it.ref.amount,0);
+  return `<div class="card"><span class="top"><span class="when">${md(g[0].date)}</span><span class="tag out">個人収益精算</span></span><div class="paylist">${g.map(it=>`<button type="button" class="payrow" data-open="payout:${esc(it.ref.id)}"><span>${esc(it.ref.member)}</span><span class="amt neg">−${fmt(it.ref.amount)}</span></button>`).join("")}</div><dl class="kv"><dt class="total">合計${g.length>1?`（${g.length}人）`:""}</dt><dd class="total neg">−${fmt(total)}</dd></dl></div>`;
 }
 function cardHtml(it){
   if(it.type==="event"){const e=it.ref,c=evCalc(e);
