@@ -710,7 +710,7 @@ function openForm(type,id){
 /* live event */
 function eventForm(id){
   const e=id?events.find(x=>x.id===id):null;
-  const members=[...new Set([...S.members,...(e?e.sales.map(s=>s.member):[])])];
+  const members=[...new Set([...S.members,...(e?e.sales.filter(s=>byOf(s)==="member"&&s.member).map(s=>s.member):[])])];
   const prods=S.products.map(p=>({...p,by:byOf(p),labels:(p.labels||[]).slice()}));
   if(e)for(const s of e.sales){let p=prods.find(p=>p.name===s.name);if(p){p.price=s.price;p.cut=s.cut;p.by=byOf(s);}else{p={id:"x_"+s.name,name:s.name,price:s.price,cut:s.cut,by:byOf(s),labels:[]};prods.push(p);} if(p.by==="labels"&&!p.labels.includes(s.member))p.labels.push(s.member);}
   const labelsOf=p=>p.by==="none"?[""]:p.by==="labels"?p.labels:members;
