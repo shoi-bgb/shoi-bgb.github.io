@@ -10,7 +10,7 @@
 | 扱い | **個人SNS** | **バンド（BGB）** |
 | 公開URL | https://shoi-bgb.github.io/ | https://shoi-bgb.github.io/kaikei/ |
 | ファイル | `index.html`、`icon.jpg`、`logo.png`（リポジトリの一番上） | `kaikei/` フォルダの中だけ |
-| データの置き場所 | Googleスプレッドシート（AI秘書/個人SNS/リンクページ/ の中、「ライブ」シート） | Googleスプレッドシート「BGB会計データ」（マイドライブ） |
+| データの置き場所 | Googleスプレッドシート（AI秘書/個人SNS/リンクページ/ の中、「ライブ」シート） | Googleスプレッドシート「BGB会計データ」（Googleドライブの Claude/BGB会計/） |
 | データの読み書き | ページは公開CSVを読むだけ。中身はBGBライブ管理から同期する（link-page-sync スキル） | ページ ↔ スプレッドシートのApps Script（合言葉つき）で読み書き |
 | 見る人 | 誰でも（ファン向け） | 合言葉を知っているメンバーだけ |
 
