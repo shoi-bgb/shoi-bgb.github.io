@@ -99,6 +99,25 @@
 
   .foot{margin-top:60px}
 .photo .scan{position:absolute;inset:6px;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.30) 0 1px,transparent 1px 3px)}
+
+  /* ---------- 動き ---------- */
+  /* 写真のグリッチ（約4秒に一回） */
+  .photo .g{position:absolute;inset:6px;background:url(photo.jpg) center 20%/cover;opacity:0;pointer-events:none}
+  .photo .g1{animation:g1 4.2s infinite steps(1)}
+  .photo .g2{animation:g2 4.2s infinite steps(1);filter:hue-rotate(160deg) saturate(1.6);mix-blend-mode:screen}
+  .photo img{animation:shake 4.2s infinite steps(1)}
+  @keyframes g1{0%,90%,100%{opacity:0}91%{opacity:1;clip-path:inset(18% 0 62% 0);transform:translateX(-7px)}93%{opacity:1;clip-path:inset(55% 0 28% 0);transform:translateX(6px)}95%{opacity:1;clip-path:inset(8% 0 80% 0);transform:translateX(-4px)}97%{opacity:0}}
+  @keyframes g2{0%,91%,100%{opacity:0}92%{opacity:.6;clip-path:inset(40% 0 45% 0);transform:translateX(5px)}94%{opacity:.6;clip-path:inset(70% 0 12% 0);transform:translateX(-6px)}96%{opacity:0}}
+  @keyframes shake{0%,91%,100%{transform:none}92%{transform:translateX(2px)}94%{transform:translateX(-2px)}96%{transform:none}}
+  /* カーソルの点滅 */
+  .row .cursor{animation:blink 1s infinite steps(1)}
+  @keyframes blink{50%{opacity:0}}
+  /* 押したときの反応 */
+  a.row:active,a.tile:active{background:var(--ink);color:var(--bg);transition:none}
+  /* 動きを減らす設定の人には止める */
+  @media (prefers-reduced-motion: reduce){
+    .photo .g,.photo img,.row .cursor{animation:none}
+  }
 </style>
 </head>
 <body>
@@ -107,7 +126,7 @@
   <div class="bar"><span>■ SHOI.SYS</span><span>UNIT : BLACK GROW BERRY</span></div>
 
   <header class="profile">
-    <div class="photo"><i></i><i></i><i></i><i></i><img src="photo.jpg" alt="燿威"><span class="scan"></span></div>
+    <div class="photo"><i></i><i></i><i></i><i></i><img src="photo.jpg" alt="燿威"><span class="g g1"></span><span class="g g2"></span><span class="scan"></span></div>
     <div class="info">
       <div class="label">NAME</div>
       <h1 class="name">燿威</h1>
