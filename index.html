@@ -118,15 +118,39 @@
   @media (prefers-reduced-motion: reduce){
     .photo .g,.photo img,.row .cursor{animation:none}
   }
+  /* ---------- 開いたときの演出 ---------- */
+  /* 写真の電源オン */
+  .photo .pwr{position:absolute;inset:6px;background:#000;opacity:0;pointer-events:none;overflow:hidden}
+  .photo .pwr::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#fff;box-shadow:0 0 10px 2px rgba(255,255,255,.8);transform:scaleX(0)}
+  .power-on .photo .pwr{animation:pwrbg .75s ease-out .1s both}
+  .power-on .photo .pwr::after{animation:pwrline .75s ease-out .1s both}
+  .power-on .photo img{animation:pwrimg .9s ease-out .1s both}
+  @keyframes pwrbg{0%,45%{opacity:1}100%{opacity:0}}
+  @keyframes pwrline{0%{transform:scaleX(0);opacity:1}30%{transform:scaleX(1) scaleY(1);opacity:1}55%{transform:scaleX(1) scaleY(90);opacity:.55}100%{transform:scaleX(1) scaleY(120);opacity:0}}
+  @keyframes pwrimg{0%,40%{filter:brightness(2.2) contrast(1.4)}100%{filter:none}}
+  /* グリッチで登場 */
+  .glitch-in .wrap{animation:gin .55s steps(1) both}
+  @keyframes gin{
+    0%{opacity:0}
+    8%{opacity:1;transform:translateX(-12px) skewX(6deg);filter:hue-rotate(90deg) contrast(1.6);clip-path:inset(0 0 55% 0)}
+    18%{transform:translateX(10px);filter:hue-rotate(-60deg) saturate(2);clip-path:inset(35% 0 20% 0)}
+    28%{transform:translateX(-6px) skewX(-4deg);filter:invert(1);clip-path:inset(60% 0 0 0)}
+    38%{transform:none;filter:none;clip-path:inset(0)}
+    52%{transform:translateX(5px);filter:hue-rotate(45deg);clip-path:inset(12% 0 70% 0)}
+    62%,100%{opacity:1;transform:none;filter:none;clip-path:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .power-on .photo .pwr,.power-on .photo .pwr::after,.power-on .photo img,.glitch-in .wrap{animation:none}
+  }
 </style>
 </head>
-<body>
+<body class="power-on glitch-in">
 <div class="wrap">
 
   <div class="bar"><span>■ SHOI.SYS</span><span>UNIT : BLACK GROW BERRY</span></div>
 
   <header class="profile">
-    <div class="photo"><i></i><i></i><i></i><i></i><img src="photo.jpg" alt="燿威"><span class="g g1"></span><span class="g g2"></span><span class="scan"></span></div>
+    <div class="photo"><i></i><i></i><i></i><i></i><img src="photo.jpg" alt="燿威"><span class="pwr"></span><span class="g g1"></span><span class="g g2"></span><span class="scan"></span></div>
     <div class="info">
       <div class="label">NAME</div>
       <h1 class="name">燿威</h1>
